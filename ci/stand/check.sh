@@ -20,8 +20,11 @@ check_pins() {
 check_pins
 [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
 check_revision() {
-    test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-    test -z "$(git status --porcelain)"
+    local head changes
+    head=$(git rev-parse --verify HEAD)
+    test "$head" = "$EXPECTED_SHA"
+    changes=$(git status --porcelain)
+    test -z "$changes"
 }
 check_revision
 
@@ -83,4 +86,6 @@ done
 check_pins
 check_proofs
 check_revision
-echo "Verified $EXPECTED_SHA proofs=$(sha256sum ci/stand/proofs.sha256 | cut -d' ' -f1)" | tee "$LOG_DIR/verified"
+digest=$(sha256sum ci/stand/proofs.sha256 | cut -d' ' -f1)
+[[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+printf 'Verified %s proofs=%s\n' "$EXPECTED_SHA" "$digest" | tee "$LOG_DIR/verified"
