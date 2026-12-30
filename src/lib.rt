@@ -464,3 +464,100 @@ pub fn step(mut s: State, e: &Event) -> (State, Action)
     s.now = e.now;
     apply(s, e)
 }
+
+/// Check the ingress classification against the bytes, before any cache access.
+fn encapsulation(b: &[u8], vlan: u16) -> bool
+    requires { 60 ≤ length b.now }
+    ensures { result ≡ specs.encapsulation b.now vlan }
+{
+    if vlan == 65535 {
+        return b.len() <= 1514 && b[12] == 8 && b[13] == 6;
+    }
+    vlan < 4095 && b.len() <= 1518 && b[12] == 129 && b[13] == 0 &&
+        ((b[14] % 16) as u16) * 256 + b[15] as u16 == vlan && b[16] == 8 && b[17] == 6
+}
+
+fn addressed(dst: u64, src: u64, local: u64, p: Packet) -> bool
+    ensures { result ≡ specs.addressed dst src local p }
+{
+    valid_mac(local) && valid_mac(p.sha) && src == p.sha &&
+        ((dst == local && (p.op == 1 || p.tha == local)) ||
+         (dst == 281474976710655 && (p.op == 1 || p.spa == p.tpa)))
+}
+
+fn copied(b: &[u8]) -> Vec<u8>
+    ensures { result ≡ b.now }
+{
+    let mut out = Vec::new();
+    for x in b { out.push(*x); }
+    out
+}
+
+/// Input excludes the FCS. A rejected frame yields an empty, invalid payload.
+pub fn frame_payload(b: &[u8], local: u64, vlan: u16) -> Vec<u8>
+    ensures { result ≡ specs.frame_payload b.now local vlan }
+{
+    if b.len() < 60 || !encapsulation(b, vlan) { return Vec::new(); }
+    let body = if vlan == 65535 { &b[14..42] } else { &b[18..46] };
+    match decode(body) {
+        None => Vec::new(),
+        Some(p) => {
+            if !addressed(read_mac(b, 0), read_mac(b, 6), local, p) { return Vec::new(); }
+            copied(body)
+        }
+    }
+}
+
+fn adapt(e: &Event) -> Event
+    ensures { result ≡ specs.adapt e.now }
+{
+    if e.kind == 7 {
+        let payload = frame_payload(&e.payload, e.mac, e.key.vlan);
+        return Event { kind: 6, now: e.now, key: e.key, mac: e.mac, payload };
+    }
+    let kind = if e.kind == 8 { 4 } else if e.kind == 9 { 5 } else { e.kind };
+    Event { kind, now: e.now, key: e.key, mac: e.mac, payload: copied(&e.payload) }
+}
+
+/// The adapter preserves the original ingress key and uses the existing step.
+pub fn ethernet_step(s: State, e: &Event) -> (State, Action)
+    ensures { result ≡ specs.ethernet_step s e.now }
+{
+    let input = adapt(e);
+    step(s, &input)
+}
+
+fn append_bytes(mut out: Vec<u8>, b: &[u8]) -> Vec<u8>
+    ensures { result ≡ out ++ b.now }
+{
+    for x in b { out.push(*x); }
+    out
+}
+
+fn ether_header(p: Packet, vlan: u16) -> Vec<u8>
+    ensures { result ≡ specs.ether_header p vlan }
+{
+    let dst = if p.op == 1 { 281474976710655u64 } else { p.tha };
+    let d = dst.to_be_bytes();
+    let a = p.sha.to_be_bytes();
+    let h = copied(&[d[2], d[3], d[4], d[5], d[6], d[7], a[2], a[3], a[4], a[5], a[6], a[7]]);
+    if vlan == 65535 { return append_bytes(h, &[8, 6]); }
+    let tag = vlan.to_be_bytes();
+    append_bytes(h, &[129, 0, tag[0], tag[1], 8, 6])
+}
+
+/// Canonical egress uses zero PCP, DEI and padding. The host supplies the FCS.
+pub fn encode_frame(p: Packet, vlan: u16) -> Option<Vec<u8>>
+    ensures { result ≡ specs.encode_frame p vlan }
+{
+    if (vlan >= 4095 && vlan != 65535) || !valid_mac(p.sha) ||
+            (p.op == 2 && !valid_mac(p.tha)) { return None; }
+    match encode(p) {
+        None => None,
+        Some(data) => {
+            let f = append_bytes(ether_header(p, vlan), &data);
+            if vlan == 65535 { return Some(append_bytes(f, &[0u8; 18])); }
+            Some(append_bytes(f, &[0u8; 14]))
+        }
+    }
+}

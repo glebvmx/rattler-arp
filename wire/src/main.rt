@@ -1,7 +1,7 @@
 //! Local batch protocol. All time in the core comes from Event, never from this driver.
 #![dialect(Rust)]
 
-use arp::{Action, Entry, Event, Key, State, decode, encode, lookup, step};
+use arp::{Action, Entry, Event, Key, State, decode, encode, encode_frame, ethernet_step, lookup, step};
 use std::io::{self, Read, Write};
 use std::hint::black_box;
 use std::time::Instant;
@@ -24,15 +24,24 @@ fn key(b: &[u8], i: &mut usize) -> Key {
     }
 }
 
-fn report(s: &State, a: Action, out: &mut Vec<u8>) {
+fn report(s: &State, a: Action, frame: Option<u16>, out: &mut Vec<u8>) {
     out.extend_from_slice(&s.now.to_le_bytes());
     out.push(a.kind);
     out.extend_from_slice(&a.mac.to_le_bytes());
     match a.packet {
         None => out.extend_from_slice(&0u32.to_le_bytes()),
         Some(p) => {
-            out.extend_from_slice(&28u32.to_le_bytes());
-            out.extend_from_slice(&encode(p).unwrap());
+            match frame {
+                Some(vlan) => {
+                    let f = encode_frame(p, vlan).unwrap();
+                    out.extend_from_slice(&(f.len() as u32).to_le_bytes());
+                    out.extend_from_slice(&f);
+                }
+                None => {
+                    out.extend_from_slice(&28u32.to_le_bytes());
+                    out.extend_from_slice(&encode(p).unwrap());
+                }
+            }
         }
     }
     out.extend_from_slice(&(s.cache.len() as u32).to_le_bytes());
@@ -111,9 +120,11 @@ fn replay() {
         assert!(n <= 65535 && i + n <= b.len());
         let payload = b[i..i+n].to_vec();
         i += n;
-        let (next, action) = step(s, &Event { kind, now, key: k, mac, payload });
+        let event = Event { kind, now, key: k, mac, payload };
+        let frame = if kind >= 7 && kind <= 9 { Some(k.vlan) } else { None };
+        let (next, action) = if frame.is_some() { ethernet_step(s, &event) } else { step(s, &event) };
         s = next;
-        report(&s, action, &mut out);
+        report(&s, action, frame, &mut out);
         if out.len() >= 65536 {
             io::stdout().write_all(&out).unwrap();
             out.clear();

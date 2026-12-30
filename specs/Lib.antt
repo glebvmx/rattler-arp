@@ -2,6 +2,7 @@ from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true,
     ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌>◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≥◌, ◌⊎◌
 from native.List use get_or
+from Rattle.core.specs.Sequences.Slice use between
 from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
 
 abbrev pub ip_ok : ℕ → Bool
@@ -209,3 +210,56 @@ apply_event s e = cond (eqb e.kind 0)
 
 abbrev pub step : State → Event → State × Action
 step s e = cond (ltb e.now s.now) (s, signal 3) (apply_event (record s { now = e.now }) e)
+
+-- The adapter receives complete Ethernet II frames after FCS removal.
+-- Tagged ingress carries PCP and DEI in the high four bits of the TCI.
+abbrev pub vid : List ℕ → ℕ
+vid b = (at b 14 % 16) * 256 + at b 15
+
+abbrev pub encapsulation : List ℕ → ℕ → Bool
+encapsulation b v = cond (eqb v 65535)
+    (leb (length b) 1514 && eqb (at b 12) 8 && eqb (at b 13) 6)
+    (ltb v 4095 && leb (length b) 1518 && eqb (at b 12) 129 && eqb (at b 13) 0 &&
+     eqb (vid b) v && eqb (at b 16) 8 && eqb (at b 17) 6)
+
+abbrev pub body : List ℕ → ℕ → List ℕ
+body b v = cond (eqb v 65535) (between b 14 42) (between b 18 46)
+
+abbrev pub addressed : ℕ → ℕ → ℕ → Packet → Bool
+addressed dst src local p = mac_ok local && mac_ok p.sha && eqb src p.sha &&
+    ((eqb dst local && (eqb p.op 1 || eqb p.tha local)) ||
+     (eqb dst 281474976710655 && (eqb p.op 1 || eqb p.spa p.tpa)))
+
+abbrev pub permitted_frame : List ℕ → ℕ → ℕ → Bool
+permitted_frame b local v = leb 60 (length b) && encapsulation b v &&
+    elim (decode (body b v)) [
+        None ↦ false | Some p ↦ addressed (mac b 0) (mac b 6) local p ]
+
+abbrev pub frame_payload : List ℕ → ℕ → ℕ → List ℕ
+frame_payload b local v = cond (permitted_frame b local v) (body b v) []
+
+abbrev pub adapt : Event → Event
+adapt e = cond (eqb e.kind 7)
+    (record e { kind = 6; payload = frame_payload e.payload e.mac e.key.vlan })
+    (record e { kind = cond (eqb e.kind 8) 4 (cond (eqb e.kind 9) 5 e.kind) })
+
+abbrev pub ethernet_step : State → Event → State × Action
+ethernet_step s e = step s (adapt e)
+
+abbrev pub ether_header : Packet → ℕ → List ℕ
+ether_header p v =
+    big_endian 6 (cond (eqb p.op 1) 281474976710655 p.tha) ++ big_endian 6 p.sha ++
+    cond (eqb v 65535) [ 8, 6 ] ([ 129, 0 ] ++ big_endian 2 v ++ [ 8, 6 ])
+
+abbrev pub pad : ℕ → List ℕ
+pad v = cond (eqb v 65535)
+    [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+    [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+abbrev pub frame_ok : Packet → ℕ → Bool
+frame_ok p v = (ltb v 4095 || eqb v 65535) && mac_ok p.sha &&
+    (not (eqb p.op 2) || mac_ok p.tha) && wire_ok p
+
+abbrev pub encode_frame : Packet → ℕ → Option (List ℕ)
+encode_frame p v = cond (frame_ok p v)
+    (Some (ether_header p v ++ bytes p ++ pad v)) None
