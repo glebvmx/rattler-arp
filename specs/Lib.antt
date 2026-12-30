@@ -501,3 +501,87 @@ proxy_step s vrf r e = let next = record s { now = e.now } in
     (next, cond (eqb e.kind 7 && valid e.key)
         (elim (proxy_input e) [ None ↦ signal 3 | Some p ↦ proxy_answer next vrf r e p ])
         (signal 3))
+
+pub record Lease : Type 0 where
+  pub key : Key
+  pub mac : ℕ
+  pub until : ℕ
+
+pub record Inspector : Type 0 where
+  pub local : Key
+  pub mac : ℕ
+  pub trusted : Bool
+  pub limit : ℕ
+  pub window : ℕ
+  pub used : ℕ
+  pub version : ℕ
+  pub leases : List Lease
+
+abbrev pub port_ok : Inspector → Bool
+port_ok q = valid q.local && mac_ok q.mac
+
+abbrev pub fresh_row : Lease → Key → ℕ → ℕ → ℕ → Bool
+fresh_row v local mac now prev = link v.key local && ip_ok v.key.ip &&
+    not (eqb v.key.ip local.ip) && ltb prev v.key.ip && mac_ok v.mac &&
+    not (eqb v.mac mac) && ltb now v.until
+
+abbrev pub ordered : List Lease → Key → ℕ → ℕ → ℕ → Bool
+ordered [] local mac now prev = true
+ordered (v ∷ vs) local mac now prev =
+    fresh_row v local mac now prev && ordered vs local mac now v.key.ip
+
+abbrev pub complete : Inspector → ℕ → List Lease → Bool
+complete q t rows = leb (length rows) 256 && ordered rows q.local q.mac t 0
+
+abbrev pub replace_table : State → Inspector → ℕ → ℕ → List Lease → State × (Inspector × Action)
+replace_table s q t n rows = let ok = complete q t rows in
+    (record s { now = t; cache = filter s.cache q.local 0 t 0 },
+     (record q { version = n; leases = cond ok rows [] }, signal (cond ok 0 3)))
+
+abbrev pub publish : State → Inspector → ℕ → ℕ → List Lease → State × (Inspector × Action)
+publish s q t n rows = cond (ltb t s.now) (s, (q, signal 3))
+    (cond (port_ok q && ltb q.version n) (replace_table s q t n rows)
+        (record s { now = t }, (q, signal 3)))
+
+abbrev pub lease_for : List Lease → Key → Option Lease
+lease_for [] k = None
+lease_for (v ∷ vs) k = cond (same v.key k) (Some v) (lease_for vs k)
+
+abbrev pub authorized : Inspector → Key → ℕ → ℕ → Bool
+authorized q k m t = q.trusted || (not (eqb q.version 0) &&
+    elim (lease_for q.leases k) [ None ↦ false | Some v ↦ eqb v.mac m && ltb t v.until ])
+
+abbrev pub inspect_query : State → Inspector → Key → Action
+inspect_query s q k = let a = query s k in
+    cond (eqb a.kind 1 && authorized q k a.mac s.now) a (signal 2)
+
+abbrev pub spent : Inspector → ℕ → ℕ
+spent q t = cond (eqb q.window (t / 1000)) q.used 0
+
+abbrev pub charge : Inspector → ℕ → Inspector × Bool
+charge q t = let n = spent q t in let pass = ltb n q.limit in
+    (record q { window = t / 1000; used = cond pass (n + 1) n }, pass)
+
+abbrev pub inspect_gate : Inspector → Event → Bool
+inspect_gate q e = elim (decode (adapt e).payload) [
+    None ↦ false | Some p ↦ not (eqb p.sha q.mac) && authorized q (on_link e.key p.spa) p.sha e.now ]
+
+abbrev pub inspect_frame : State → Inspector → Event → State × Action
+inspect_frame s q e = cond (inspect_gate q e) (ethernet_step s e) (s, signal 3)
+
+abbrev pub inspect_port : State → Inspector → Event → State × (Inspector × Action)
+inspect_port s q e = let port = charge q e.now in let r = inspect_frame s port.0 e in
+    cond port.1 (r.0, (port.0, r.1)) (s, (port.0, signal 3))
+
+abbrev pub inspect_event : State → Inspector → Event → State × (Inspector × Action)
+inspect_event s q e = let admin = step s e in
+    cond (eqb e.kind 1) (s, (q, inspect_query s q e.key))
+    (cond (eqb e.kind 2 || eqb e.kind 3) (admin.0, (q, admin.1))
+    (cond (eqb e.kind 7 && same e.key q.local && eqb e.mac q.mac)
+        (inspect_port s q e) (s, (q, signal 3))))
+
+abbrev pub inspect : State → Inspector → Event → State × (Inspector × Action)
+inspect s q e = let next = record s { now = e.now } in
+    cond (ltb e.now s.now) (s, (q, signal 3))
+    (cond (port_ok q && valid e.key && link e.key q.local)
+        (inspect_event next q e) (next, (q, signal 3)))

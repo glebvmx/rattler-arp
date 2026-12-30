@@ -145,6 +145,20 @@ The fixtures use dedicated binary modes. Keep the ordinary JSON trace format for
 - `--profile` reads repeated hardware and protocol IDs (u16 each), widths (u8 each), byte count (u32) and raw payload. A zero byte means rejection. On success it returns 1, the opcode byte, four u16-length-prefixed fields and the re-encoded payload. `TestProfilePeers` passes actual output through a wrong-profile rejection and recovery. The Go fixture supplies reply semantics for the opaque addresses. Five `profile-evidence` records capture input, decision and output. This mode has no cache.
 - `--proxy` inserts a VRF (u32), enabled flag, rule VRF (u32), target key, egress (u32), prefix length and unicast flag before each event. Flags and prefix length use one byte each. Only receive event 7 can produce a reply. `TestProxyPeers` replays three requests for 198.51.100.42, first with the rule disabled, then with a different VRF and finally with a matching rule. The client consumes the returned frame and checks the gateway MAC immediately before expiry and a miss at expiry. Six `proxy-evidence` records retain both exchanges including routes, actions and cache snapshots.
 
+## Dynamic ARP Inspection
+
+```sh
+go test ./simulator -count=1 -run '^TestInspection' -v
+go test ./oracle -run '^$' -fuzz '^FuzzInspect$' -fuzztime 30s -parallel 1
+go test ./simulator -run '^$' -fuzz '^FuzzInspectionWorker$' -fuzztime 30s -parallel 1
+```
+
+The private `--inspect` mode appends a local key, MAC (u64), trusted flag (u8) and frame limit (u16) to the ordinary configuration. It starts with an empty table, version zero and unused budget. The fixture encodes an administrative publication as record 15 with time and otherwise zero event fields, followed by version (u64), count (u16) and rows of key, MAC and exclusive deadline (u64). The worker allows one extra row beyond 256 for a negative test. Record 15 calls the privileged publisher directly. It cannot be sent as a frame.
+
+For each event, the worker prefixes its ordinary report with window (u64), usage (u16), version, lease count and ordered rows. The Go model stores leases in a map and checks every returned row. `TestInspectionDifferential` compares 20,000 events using PCG seeds 826 and 2131. `TestInspectionBoundaries` checks maximum sizes, version exhaustion and the final millisecond.
+
+`TestInspectionPeers` records three transcripts for each of five scenarios. The client emits requests. The inspected port processes those exact frames along with local control events and recovers from rejection. The client replays its original requests, consumes the actual reply and checks a hit just before expiry and a miss at expiry. The 15 `inspection-evidence` records retain configuration, input events, publications, worker actions, cache and inspection state. See the [five scenarios](inspection_peers_test.go).
+
 ## JSON input
 
 Use `-trace FILE` or `-trace -` for stdin. The [sample](sample.json) requests

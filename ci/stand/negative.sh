@@ -51,5 +51,12 @@ negative_controls() (
     reject P27 encode_profile 's/append_bytes(sender, \&p.tha)/append_bytes(sender, \&p.sha)/'
     reject P28 route_matches 's/r.vrf == vrf/r.vrf != vrf/'
     reject P29 proxy_sender '/^fn proxy_sender(/,/^}/s/if !allowed/if allowed/'
+    reject P30 publish 's/version <= q.version/version < q.version/'
+    reject P31 fresh_row 's/v.key.ip > prev/v.key.ip >= prev/'
+    reject P32 publish 's/q.local, 0, now, 0/q.local, 0, now, 1/'
+    reject P33 authorized '/^fn authorized(/,/^}/s/now < v.until/now <= v.until/'
+    reject P34 inspect_frame '/^fn inspect_frame(/,/^}/s/p.sha == q.mac/p.sha != q.mac/'
+    reject P35 charge 's/let window = now \/ 1000/let window = now \/ 999/'
+    reject P36 inspect_query '/^fn inspect_query(/,/^}/s/\&\& authorized/\&\& !authorized/'
 )
 negative_controls

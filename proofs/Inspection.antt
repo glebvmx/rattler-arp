@@ -1,0 +1,132 @@
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.arp.specs use Lease, Inspector, State, Key, Entry, Event, Packet, filter, same, link,
+    port_ok, ordered, complete, publish, lease_for, authorized, on_link, inspect, inspect_gate,
+    adapt, decode, charge, spent, signal
+
+-- P30. A lower or repeated version cannot change the active table or cache.
+pub no_rollback : (s : State) (q : Inspector) (t n : ℕ) (vs : List Lease) →
+    n ≤ q.version → ((publish s q t n vs).1 ≡ (q, signal 3)) × ((publish s q t n vs).0.cache ≡ s.cache)
+no_rollback s q t n vs old = (grind_qf, grind_qf)
+
+pub advances : (s : State) (q : Inspector) (t n : ℕ) (vs : List Lease) →
+    port_ok q ≡ true → s.now ≤ t → q.version < n →
+    ((publish s q t n vs).1.0.version ≡ n) ×
+    ((publish s q t n vs).1.0.leases ≡ cond (complete q t vs) vs []) ×
+    ((publish s q t n vs).1.0.window ≡ q.window) × ((publish s q t n vs).1.0.used ≡ q.used)
+advances s q t n vs ok time fresh = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+-- P31. An invalid new table spends its version and leaves no binding.
+pub quarantine : (s : State) (q : Inspector) (t n : ℕ) (vs : List Lease) →
+    port_ok q ≡ true → s.now ≤ t → q.version < n → complete q t vs ≡ false →
+    ((publish s q t n vs).1.0.leases ≡ []) × ((publish s q t n vs).1.1.kind ≡ 3)
+quarantine s q t n vs ok time fresh bad = (grind_qf, grind_qf)
+
+pub table_bound : (q : Inspector) (t : ℕ) (vs : List Lease) →
+    complete q t vs ≡ true → length vs ≤ 256
+table_bound q t vs ok = grind_qf
+
+pub increasing : (vs : List Lease) (k local : Key) (mac t prev : ℕ) (v : Lease) →
+    ordered vs local mac t prev ≡ true → lease_for vs k ≡ Some v →
+    (prev < v.key.ip) × (link v.key local ≡ true) × (t < v.until)
+increasing [] k local mac t prev v ok hit = absurd grind_qf
+increasing (x ∷ xs) k local mac t prev v ok hit =
+    let rest = increasing xs k local mac t x.key.ip v grind_qf in
+    (grind_qf (rest), grind_qf (rest), grind_qf (rest))
+
+pub lease_key : (vs : List Lease) (key : Key) (v : Lease) → lease_for vs key ≡ Some v → v.key ≡ key
+lease_key [] key v h = grind_qf
+lease_key (x ∷ xs) key v h = grind (lease_key xs key v)
+
+pub no_repeat : (x : Lease) (xs : List Lease) (k : Key) (m t prev : ℕ) →
+    ordered (x ∷ xs) k m t prev ≡ true → lease_for xs x.key ≡ None
+no_repeat x xs k m t prev ok =
+    go (lease_for xs x.key) refl
+  where
+    go : (o : Option Lease) → lease_for xs x.key ≡ o → o ≡ None
+    go None eq = refl
+    go (Some y) eq = absurd (grind_qf ((increasing xs x.key k m t x.key.ip y grind_qf eq).0,
+        lease_key xs x.key y eq))
+
+-- P32. Exactly the old static rows survive replacement, in the old order.
+abbrev pub statics : List Entry → List Entry
+statics [] = []
+statics (x ∷ xs) = cond x.fixed [ x ] [] ++ statics xs
+
+pub zero_ttl : (xs : List Entry) (k : Key) (t : ℕ) → filter xs k 0 t 0 ≡ statics xs
+zero_ttl [] k t = refl
+zero_ttl (x ∷ xs) k t = grind_qf (zero_ttl xs k t)
+
+pub invalidate : (s : State) (q : Inspector) (t n : ℕ) (vs : List Lease) →
+    port_ok q ≡ true → s.now ≤ t → q.version < n →
+    (publish s q t n vs).0.cache ≡ statics s.cache
+invalidate s q t n vs ok time fresh = grind_qf (zero_ttl s.cache q.local t)
+
+-- P33. Both receive and lookup rely on this exact lease decision.
+pub missing : (q : Inspector) (k : Key) (m t : ℕ) →
+    q.trusted ≡ false → lease_for q.leases k ≡ None → authorized q k m t ≡ false
+missing q k m t untrusted none = rw none grind_qf
+
+pub lease_match : (q : Inspector) (k : Key) (m t : ℕ) (v : Lease) →
+    q.trusted ≡ false → authorized q k m t ≡ true → lease_for q.leases k ≡ Some v →
+    (0 < q.version) × (v.mac ≡ m) × (t < v.until)
+lease_match q k m t v untrusted granted hit = (grind_qf, grind_qf, grind_qf)
+
+-- P34. Only the host can identify an authorized lease publisher.
+pub frame_gate : (s : State) (q : Inspector) (e : Event) → e.kind ≡ 7 →
+    (inspect s q e).1.1.kind ≢ 3 →
+    (same e.key q.local ≡ true) × (e.mac ≡ q.mac) × (inspect_gate q e ≡ true)
+frame_gate s q e rx accepted = (grind_qf, grind_qf, grind_qf)
+
+pub sender_checked : (q : Inspector) (e : Event) (p : Packet) →
+    decode (adapt e).payload ≡ Some p → inspect_gate q e ≡ true →
+    (p.sha ≢ q.mac) × (authorized q (on_link e.key p.spa) p.sha e.now ≡ true)
+sender_checked q e p parsed passed = (grind_qf, grind_qf)
+
+pub deny : (s : State) (q : Inspector) (e : Event) → e.kind ≡ 7 →
+    inspect_gate q e ≡ false → ((inspect s q e).0.cache ≡ s.cache) × ((inspect s q e).1.1.kind ≡ 3)
+deny s q e rx denied = (grind_qf, grind_qf)
+
+-- P35. All admissions, including trusted ones, spend quota before parsing.
+pub metered : (q : Inspector) (t : ℕ) → (charge q t).1 ≡ true →
+    ((charge q t).0.window ≡ t / 1000) × ((charge q t).0.used ≡ spent q t + 1) ×
+    ((charge q t).0.used ≤ q.limit)
+metered q t pass = (grind_qf, grind_qf, grind_qf)
+
+pub exhausted : (s : State) (q : Inspector) (e : Event) → e.kind ≡ 7 →
+    q.limit ≤ spent q e.now → ((inspect s q e).0.cache ≡ s.cache) × ((inspect s q e).1.1.kind ≡ 3)
+exhausted s q e rx full = (grind_qf, grind_qf)
+
+-- P36. A scoped lookup additionally checks the current lease, including at expiry.
+pub inspected_hit : (s : State) (q : Inspector) (e : Event) → e.kind ≡ 1 →
+    (inspect s q e).1.1.kind ≡ 1 →
+    (link e.key q.local ≡ true) × (authorized q e.key (inspect s q e).1.1.mac e.now ≡ true)
+inspected_hit s q e read hit = (grind_qf, grind_qf)
+
+-- Receive and lookup cannot impersonate a publisher, even on a trusted port.
+pub owner_only : (s : State) (q : Inspector) (e : Event) →
+    ((inspect s q e).1.0.version ≡ q.version) × ((inspect s q e).1.0.leases ≡ q.leases) ×
+    ((inspect s q e).1.0.trusted ≡ q.trusted) × ((inspect s q e).1.0.limit ≡ q.limit)
+owner_only s q e = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+-- Count every successful quota charge in a finite list of calls in one
+-- aligned second. A publication cannot reset this counter (advances).
+abbrev pub in_window : ℕ → List ℕ → Bool
+in_window w [] = true
+in_window w (t ∷ ts) = eqb (t / 1000) w && in_window w ts
+
+abbrev pub admitted : Inspector → List ℕ → ℕ
+admitted q [] = 0
+admitted q (t ∷ ts) = let r = charge q t in cond r.1 1 0 + admitted r.0 ts
+
+pub budget : (q : Inspector) (ts : List ℕ) (w : ℕ) → in_window w ts ≡ true →
+    q.used ≤ q.limit → admitted q ts + cond (eqb q.window w) q.used 0 ≤ q.limit
+budget q [] w times valid = grind_qf
+budget q (t ∷ ts) w times valid =
+    let r = charge q t in
+    let h = budget r.0 ts w grind_qf grind_qf in grind_qf (h)
+
+pub charged : (s : State) (q : Inspector) (e : Event) → e.kind ≡ 7 →
+    s.now ≤ e.now → port_ok q ≡ true → same e.key q.local ≡ true → e.mac ≡ q.mac →
+    (inspect s q e).1.0 ≡ (charge q e.now).0
+charged s q e rx time ok local mac = grind_qf

@@ -1,4 +1,4 @@
-# v0.5.0 design
+# v0.6.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -18,6 +18,8 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | `decode` | Byte slice | Typed packet or a structural error |
 | `decode_profile`, `encode_profile` | Selected profile and raw payload or four addresses with opcode | Exact decoded fields or unpadded bytes, or a structural error |
 | `proxy_step` | State, VRF, one permission and Ethernet event | Next state and a reply or rejection |
+| `publish` | State, inspector, time, version and complete lease table | Next state, inspector and update result |
+| `inspect` | State, inspector and event | Next state, inspector and admission result or reply |
 | `lookup` | State, key, time | Live MAC or miss |
 | `step` | State and event | Next state and one action |
 | `acd_step` | State, one local address detector and event | Next state, detector and action |
@@ -150,6 +152,37 @@ The optional `proxy_step(s, vrf, rule, event)` implements a configurable subset 
 4. Return action 6 with the ingress MAC as SHA, the requested IP as SPA and the requester's addresses as THA and TPA. Send the reply on ingress. Every denial returns action 3. The cache remains unchanged in both cases.
 
 The adapter must serialize route withdrawal, link lifetime, ACD and local delivery. Evaluate conflicts first. A local response, defense or unusable local address precludes a proxy response. Keep local delivery and proxy transmission mutually exclusive. There is no route lookup or forwarding implementation in this library.
+
+## Dynamic ARP Inspection
+
+This optional Ethernet/IPv4 profile protects the local endpoint. Give each VRF, ingress interface generation and VLAN its own `State` and `Inspector`. The interface identifies the ingress port. The host must map the physical port correctly and supply one valid local key and MAC. Initialize the cache, leases, clock, version, window and usage empty or zero. Configure the port's trust flag and frame limit out of band. Keep the pair together and carry both results forward on every call.
+
+### Lease updates
+
+Only the [authorized publisher](SECURITY.md#inspection-authority) calls `publish(s, q, now, version, rows)`. Time and expiry are absolute monotonic milliseconds. The adapter converts the original DHCP lease deadline once. A delayed snapshot does not extend the lease. See [RFC 2131 §4.4](https://www.rfc-editor.org/rfc/rfc2131.html#section-4.4).
+
+Supply up to 256 rows in strictly increasing IPv4 order. Each row must belong to this link and contain a valid, nonlocal IP and unicast MAC, both different from the local addresses, with `now < until`. The size bound limits a linear validation or search to 256 rows. Expired rows can remain in storage until the next snapshot.
+
+| Input on a configured port | Result |
+| --- | --- |
+| Regressing time | Reject without any change |
+| Repeated or lower version | Reject, keep snapshot and cache, advance time |
+| Higher version with a valid table | Install all rows, advance version, discard dynamic cache, return 0 |
+| Higher version with an empty table | Revoke every lease, advance version, discard dynamic cache, return 0 |
+| Higher version with any invalid row, duplicate, order error or excess size | Revoke every lease, consume that version, discard dynamic cache, return 3 |
+
+All updates preserve static cache rows and the admission counter. Invalid publications are control operations. A rejected packet leaves cache rows unchanged. A valid renewal also requires relearning dynamic rows. Version zero is reserved for initialization. Before unsigned 64-bit version exhaustion, stop admission and create a fenced generation with a new authority stream.
+
+### Inspected traffic
+
+Use `inspect(s, q, event)` for the following operations. A regressing timestamp rejects without change. Otherwise time advances even on rejection. Require valid keys on the configured interface and VLAN.
+
+- Event 7 must carry the configured local identity. Charge one admission before frame decoding. A window is `floor(now / 1000)`. Start a new counter on the first scoped receive in a new window. At the configured unsigned 16-bit limit return rejection without parsing. Zero disables receive. A burst straddling a boundary can consume two windows.
+- Require an accepted Ethernet frame and reject a reflected local sender MAC. On an untrusted port require a positive version and an unexpired lease matching the sender's interface, VLAN, IPv4 and MAC. A trusted port skips this lease test only. The ordinary Ethernet receive policy still applies, including strict bindings and static conflicts.
+- Event 1 starts with ordinary lookup. On an untrusted port, every hit, including a static one, also requires a live lease. A dynamic hit ends at the earlier of lease expiry and cache TTL. On a trusted port, DHCP deadlines have no effect on lookup. The ordinary cache TTL still applies to dynamic entries. Expired rows can remain in storage without providing a hit.
+- Events 2 and 3 are privileged static administration. They do not grant DHCP authorization. Other event kinds reject. The local replay protocol uses record 15 to invoke the separate publisher API.
+
+This profile does not automatically wrap the raw payload, proxy, resolver or conflict detector APIs. Never route inspected traffic or lease-dependent lookups through those other paths. The host owns a separate, explicitly ordered integration if it needs to combine features. The library does not implement a DHCP server, snooper or switching fabric.
 
 ## HOP NOS Core boundary
 

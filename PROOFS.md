@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/a6eb9dd117ec77b8410feb0e0d75ffffe4df96a0) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/15aa47a1234759d32e5e33885c2d8d978bc58af0) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -41,6 +41,17 @@ Each row below is checked under the assumptions stated here. The final column li
 | P27 | [encoded_size](proofs/Profiles.antt) proves the exact length of a successful encoding. The [encoder contract](src/lib.rt#L925) also fixes field order. | Copy SHA into the THA field. |
 | P28 | [matching, malformed and reply_content](proofs/Profiles.antt) connect action 6 to an incoming Request, enabled exact target key and VRF, distinct nonzero egress, prefix 1–32 and asserted unicast. Decode failure gives rejection. | Invert the VRF check. |
 | P29 | [preserves_cache, permitted, trusted and fixed_sender](proofs/Profiles.antt) show unchanged cache on every proxy step and sender authorization for replies, including agreement with a fixed sender row returned by lookup. | Invert the sender policy check. |
+| P30 | [no_rollback, advances and owner_only](proofs/Inspection.antt) check version ordering, complete replacement and unchanged budget on an update. Inspected events preserve the version, table, trust flag and limit. | Permit a repeated version. |
+| P31 | [quarantine, table_bound, increasing and no_repeat](proofs/Inspection.antt) check rejection with an empty table on invalid newer input, at most 256 rows, link and time conditions on a found row, and exclusion of the first key from the ordered tail. | Admit duplicate adjacent IPs. |
+| P32 | [zero_ttl and invalidate](proofs/Inspection.antt) show that the cache after a newer update contains exactly the original static rows in order. | Sweep with TTL 1 instead of zero. |
+| P33 | [lease_key, missing and lease_match](proofs/Inspection.antt) require an exact key, positive version, matching MAC and future deadline on untrusted admission. | Include the lease deadline. |
+| P34 | [frame_gate, sender_checked and deny](proofs/Inspection.antt) require a scoped local identity and sender gate for a non-rejected receive. A gate denial preserves cache and rejects. | Admit a reflected sender in place of a remote one. |
+| P35 | [charged, exhausted, metered and budget](proofs/Inspection.antt) connect a scoped receive to its quota charge, give cache preservation on exhaustion and bound successful charges in an aligned second. | Change the window divisor from 1,000 to 999. |
+| P36 | [inspected_hit](proofs/Inspection.antt) requires link scope and current sender authorization for inspected lookup hits. | Invert the lease decision on a hit. |
+
+P34 checks the local identity and sender of a received frame. The comment about publisher authority in the [proof source](proofs/Inspection.antt#L75) describes an external assumption. The adapter must restrict publication to an [authorized writer](SECURITY.md#inspection-authority).
+
+The [inspection contracts](src/lib.rt#L1004) model `publish` and `inspect` separately. The quota induction starts with usage at most the configured limit, threads the returned inspector through a finite sequence of charges and assumes all timestamps in that sequence share an aligned second. It says nothing about a sliding window or aggregate CPU. Publication and ingress require one serialized, dedicated state per port and VLAN in each VRF. The proofs assume trustworthy port identity, DHCP publisher, monotone time and configuration. They cannot establish those inputs from network data.
 
 The [proxy contract](src/lib.rt#L988) takes route metadata as input. P28 verifies the supplied decision. It cannot establish reachability, freshness, physical interface identity or absence of directed broadcasts. P01 remains the round-trip theorem for the 28-byte codec. For variable widths we prove size, header and field boundaries. The general round trip is tested.
 
@@ -51,6 +62,8 @@ The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace p
 [Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
+
+The [inspection suite](simulator/inspection_test.go) compares the full returned lease table, version, budget, clock, action, frame and cache against Go. It covers all four combinations of port trust and strict policy with 5,000 events each. Boundaries include 256 versus 257 leases, maximum version and expiry exactly at the maximum clock. [Five exchanges](simulator/inspection_peers_test.go) exercise lease expiry before cache TTL, replacement and withdrawal, trusted ingress with strict and static policy, malformed input, exhaustion and recovery at the next second. The lease publisher is a fixture. No live DHCP or forwarding integration was exercised.
 
 The [profile suite](simulator/profile_test.go) checks variable-width fields and re-encoded bytes independently over 1,561 records. It covers all 256 octet widths for each length, all shorter prefixes of a maximum-size input, a 65,535-byte record, equal-total-length swaps and wrong profiles. An intentionally false 1,027-byte upper bound was rejected in a separate development check for H = P = 255. The opaque peer fixture constructs the reply in Go using the accepted request. The [proxy suite](simulator/proxy_test.go) compares 5,000 events per policy, exercises route and sender rejection, and passes real worker frames through two tagged and untagged exchanges. The proxy worker starts with an empty cache. Nonempty static and dynamic snapshots are exercised separately in [Go](oracle/proxy_test.go).
 
@@ -105,7 +118,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl` and `proxy.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl` and `inspection.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

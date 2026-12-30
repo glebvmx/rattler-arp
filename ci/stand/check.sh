@@ -102,6 +102,15 @@ for exchange in profile proxy; do
 done
 test "$(wc -l < "$LOG_DIR/profile.jsonl")" -eq 5
 test "$(wc -l < "$LOG_DIR/proxy.jsonl")" -eq 6
+for scenario in untrusted-expiry replacement-revocation trusted-strict trusted-static rate-recovery; do
+    grep -Fq -- "--- PASS: TestInspectionPeers/$scenario " "$LOG_DIR/tests.log"
+done
+for mode in strict={false,true}/trusted={false,true}; do
+    grep -Fq -- "--- PASS: TestInspectionDifferential/$mode " "$LOG_DIR/tests.log"
+done
+grep -Fq -- "--- PASS: TestInspectionBoundaries " "$LOG_DIR/tests.log"
+sed -n 's/^.*: inspection-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/inspection.jsonl"
+test "$(wc -l < "$LOG_DIR/inspection.jsonl")" -eq 15
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
