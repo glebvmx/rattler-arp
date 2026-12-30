@@ -17,7 +17,7 @@ pub wrong_link : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List
     link q.local e.key ≡ false → core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
 wrong_link s q r x b e other = isolated s q r x b e grind_qf
 
--- P47. A delayed delivery, control update or fence is inert.
+-- P47. An older generation or an older revision in the same generation is inert.
 pub old_generation : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
     x.generation < q.generation → core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
 old_generation s q r x b e old = grind_qf

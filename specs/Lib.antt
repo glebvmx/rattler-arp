@@ -754,3 +754,22 @@ core_step s q r x rows e =
     (cond (core_current q x)
         (cond (eqb e.kind 20) (cold, core_result (record q { active = false }) r (signal 0) true)
             (core_data s q r e)) deny)) deny
+
+-- The v1 public Ethernet/IPv4 profile accepts only canonical events.
+abbrev pub ipv4_frame : Event → Bool
+ipv4_frame e = leb 60 (length e.payload) &&
+    leb (length e.payload) (cond (eqb e.key.vlan 65535) 1514 1518)
+
+abbrev pub ipv4_envelope : Event → Bool
+ipv4_envelope e =
+    let empty = eqb (length e.payload) 0 in
+    cond (eqb e.kind 0)
+        (eqb e.key.iface 0 && eqb e.key.vlan 0 && eqb e.key.ip 0 && eqb e.mac 0 && empty)
+        (valid e.key && cond (eqb e.kind 1 || eqb e.kind 3)
+            (eqb e.mac 0 && empty)
+            (mac_ok e.mac && cond (eqb e.kind 7) (ipv4_frame e)
+                (cond (eqb e.kind 8) (eqb (length e.payload) 4)
+                     ((eqb e.kind 2 || eqb e.kind 9) && empty))))
+
+abbrev pub ipv4_step : State → Event → State × Action
+ipv4_step s e = cond (ipv4_envelope e) (ethernet_step s e) (s, signal 3)

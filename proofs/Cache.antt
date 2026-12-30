@@ -1,5 +1,6 @@
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from Rattle.arp.specs use State, Event, Entry, Key, Plan, Action, same, link, live, keep, filter, allowed, find, pinned, lookup, visible, step, apply_event, commit, binding, room, install, on_link, propose, remove, signal, valid, existing, bytes, Packet, decode, receive
+from Rattle.arp.specs use ipv4_step, ipv4_envelope, ipv4_frame, ethernet_step, adapt, mac_ok
 from std.Path use ap, sym, ◌∙◌, subst
 from std.Logic use inl, inr
 from std.List use append-nil, append_assoc
@@ -324,3 +325,41 @@ learning_witness : (step start arrival).1.kind ≡ 6 ×
     lookup (step start arrival).0 peer 130 ≡ None ×
     (step (record start { trusted = [] }) arrival).1.kind ≡ 3
 learning_witness = (refl, refl, refl, refl)
+
+-- P53. Frame lengths are checked before a receive can enter the profile.
+pub ipv4_rx : (e : Event) → e.kind ≡ 7 → ipv4_envelope e ≡ true →
+    (valid e.key ≡ true) × (mac_ok e.mac ≡ true) × (60 ≤ length e.payload) ×
+    (e.key.vlan ≡ 65535 → length e.payload ≤ 1514) × (length e.payload ≤ 1518)
+ipv4_rx e rx ok = (grind_qf, grind_qf, grind_qf, λ u. grind_qf, grind_qf)
+
+-- P54. No raw request, announcement, payload receive or extension opcode.
+pub ipv4_closed : (s : State) (e : Event) →
+    (4 ≤ e.kind) → (e.kind ≤ 6) ⊎ (9 < e.kind) → ipv4_step s e ≡ (s, signal 3)
+ipv4_closed s e lo (inl raw) = grind_qf
+ipv4_closed s e lo (inr ext) = grind_qf
+
+pub ipv4_bad : (s : State) (e : Event) → ipv4_envelope e ≡ false →
+    ipv4_step s e ≡ (s, signal 3)
+ipv4_bad s e bad = rw bad refl
+
+-- P55. Preserve the complete Ethernet transition on canonical events.
+pub ipv4_admitted : (s : State) (e : Event) → ipv4_envelope e ≡ true →
+    ipv4_step s e ≡ ethernet_step s e
+ipv4_admitted s e ok = rw ok refl
+
+pub ipv4_preserves : (s : State) (e : Event) → Preserves s (adapt e) (ipv4_step s e)
+ipv4_preserves s e =
+    split_result s (adapt e) (ipv4_envelope e)
+        (λ _. step_preserves s (adapt e))
+        (λ _. unchanged s (adapt e) (signal 3))
+
+abbrev pub ipv4_replay : State → List Event → State
+ipv4_replay s [] = s
+ipv4_replay s (e ∷ es) = ipv4_replay (ipv4_step s e).0 es
+
+pub ipv4_trace : (s : State) (es : List Event) →
+    WellFormed s → WellFormed (ipv4_replay s es)
+ipv4_trace s [] h = h
+ipv4_trace s (e ∷ es) h =
+    let law = ipv4_preserves s e in
+    ipv4_trace (ipv4_step s e).0 es (law.unique h.0, law.trusted h.1)
