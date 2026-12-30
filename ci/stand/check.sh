@@ -78,6 +78,14 @@ for vid in 65535 100; do
 done
 sed -n 's/^.*: peer-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/peers.jsonl"
 test "$(wc -l < "$LOG_DIR/peers.jsonl")" -ge 8
+for scenario in loss-and-recovery timeout-and-late-reply replacement-and-mac-change; do
+    grep -Fq -- "--- PASS: TestResolverPeers/$scenario " "$LOG_DIR/tests.log"
+done
+for strict in true false; do
+    grep -Fq -- "--- PASS: TestResolverDifferential/strict=$strict " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: resolver-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/resolver.jsonl"
+test "$(wc -l < "$LOG_DIR/resolver.jsonl")" -ge 12
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do

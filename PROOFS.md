@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/daf5bb66126c630ced2514d77e7e9c1f9bc6807c) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/089f3122ddf5bb21b3a8497fb4b14304f23ceb75) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -26,10 +26,20 @@ Each row below is checked under the assumptions stated here. The final column li
 | P12 | [decoded_frame and sender](proofs/Ethernet.antt) connect successful decoding to the envelope checks, including source equality with SHA and the destination policy. | Reverse the source MAC comparison. |
 | P13 | [egress_size](proofs/Ethernet.antt) gives 60 bytes for every successful encode. The [encoder contract](src/lib.rt#L550) specifies the output bytes, including zero padding. | Shorten tagged padding by one byte. |
 | P14 | [normalized and rejected_frame](proofs/Ethernet.antt) preserve the ingress key and require a rejected envelope on event 7 to yield rejection and an unchanged cache. The [adapter contract](src/lib.rt#L523) reduces the transition to the existing step. | Translate a received frame into an announcement. |
+| P15 | [capacity, bounded and progress](proofs/Resolver.antt) bound each slot's pending list by one and preserve the three-attempt ceiling from initialization. A valid due poll that leaves work pending increases the attempt count. | Set the count to four after sending. |
+| P16 | [conservation, at_most_once and drained](proofs/Resolver.antt) count both replacement and completion. For each positive ticket, reports plus final occupancy equal initial occupancy plus admissions over any finite trace. There is at most one report. A ticket accepted from an empty slot has exactly one report by the time the slot drains. | Retire the new ticket in place of the displaced ticket. |
+| P17 | [isolated and hit](proofs/Resolver.antt) require rejection with the original slot for a different key and a matching permitted lookup for any delivery. | Compare only the link, ignoring the destination IP. |
+| P18 | [spaced, rearmed and cooldown](proofs/Resolver.antt) require at least 1,000 ms since a previous transmission, record each new transmission and preserve the limiter on every other action. | Permit a send after 999 ms. |
+
+The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace proof permits arbitrary cache snapshots between calls. Initialize with only the neighbor key set, use one slot per key and carry it forward. A ticket counts as admitted only for a valid, non-regressing submission above the high-water mark. Conservation permits a packet to remain pending at the end of a finite trace. Timely polling, the global slot budget and actual buffer release or transmission are host obligations.
 
 [Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
+
+The [resolver peer tests](simulator/resolver_peers_test.go) drop the first request, delay a reply, reject a substituted VLAN and an unlisted sender, revalidate at TTL, replace a pending packet, exercise a MAC change and deliver a reply after timeout. The [resolver comparison](simulator/resolver_test.go) checks 10,000 seeded events in addition to invalid slot keys, including near the maximum timestamp. Each event compares the returned slot, retired IDs, clock, action, frame bytes and cache to the independent Go implementation.
+
+At [test revision 1792d4d](https://github.com/glebvmx/rattler-arp/commit/1792d4d69acb6681a177970885ad8f4721090cf1), 30-second single-worker fuzz runs completed without a reported failure. Go `FuzzResolve` ran 1,217,296 executions and differential `FuzzResolverWorker` ran 52,071. The counts describe sampled executions.
 
 The [two-peer test](simulator/peers_test.go) feeds real worker output into the next worker. Both endpoints use strict mode. It checks a complete request, reply, lookup, exact expiry and rejection of a substituted VLAN. Each receiver continues the same trace with a correct frame, learns the binding and returns a hit. The worker uses a batch protocol, so the client replays its deterministic first request and compares its bytes before processing the reply. These are software endpoints. There is no NIC or live network in this test.
 
@@ -70,7 +80,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl` with each peer input, expected action and cache snapshot, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl` and `resolver.jsonl` with each peer input, expected action and cache snapshot, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

@@ -81,16 +81,18 @@ func TestInvalidInput(t *testing.T) {
 
 func TestReservation(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
-	const run = `{"id":77,"display_title":"Package v0.2.0 draft 12","head_sha":"` + sha + `","run_attempt":1}`
+	const run = `{"id":77,"display_title":"Package v0.3.0 draft 12","head_sha":"` + sha + `","run_attempt":1}`
 	const history = `{"total_count":1,"workflow_runs":[` + run + `]}`
-	const draft = `{"id":12,"draft":true,"tag_name":"v0.2.0","target_commitish":"` + sha +
+	const draft = `{"id":12,"draft":true,"tag_name":"v0.3.0","target_commitish":"` + sha +
 		`","author":{"login":"glebvmx","id":40228716,"type":"User"},"assets":[]}`
 	const releases = "[" + draft + "]"
 	const empty = "[]"
 	other := strings.Replace(run, "77", "76", 1)
 	duplicate := `{"total_count":2,"workflow_runs":[` + run + "," + other + `]}`
-	previous := strings.Replace(other, "v0.2.0 draft 12", "v0.1.0 draft 11", 1)
-	previousReleases := `[{"id":11,"tag_name":"v0.1.0","draft":false},` + draft + "]"
+	const previous = `{"total_count":3,"workflow_runs":[` + run +
+		`,{"id":76,"display_title":"Package v0.2.0 draft 11"},{"id":75,"display_title":"Package v0.1.0 draft 10"}]}`
+	const previousReleases = `[{"id":11,"tag_name":"v0.2.0","draft":false},` +
+		`{"id":10,"tag_name":"v0.1.0","draft":false},` + draft + "]"
 	with := func(old, replacement string) string {
 		return strings.Replace(releases, old, replacement, 1)
 	}
@@ -100,7 +102,7 @@ func TestReservation(t *testing.T) {
 	}{
 		{"reserved", "12", history, releases, empty, true},
 		{"current title mismatch", "12", strings.Replace(duplicate, "draft 12", "draft 13", 1), releases, empty, false},
-		{"previous version", "12", strings.Replace(duplicate, other, previous, 1), previousReleases, empty, true},
+		{"previous versions", "12", previous, previousReleases, empty, true},
 		{"different draft for same version", "12", strings.Replace(duplicate, other, strings.Replace(other, "draft 12", "draft 13", 1), 1), releases, empty, false},
 		{"missing id", "", history, releases, empty, false},
 		{"noncanonical id", "012", history, releases, empty, false},
@@ -113,20 +115,21 @@ func TestReservation(t *testing.T) {
 		{"multiple drafts", "12", history, "[" + draft + "," + draft + "]", empty, false},
 		{"published", "12", history, with("true", "false"), empty, false},
 		{"wrong release", "12", history, with("12", "13"), empty, false},
-		{"wrong tag", "12", history, with("v0.2.0", "latest"), empty, false},
+		{"wrong tag", "12", history, with("v0.3.0", "latest"), empty, false},
 		{"wrong target", "12", history, with(sha, "main"), empty, false},
+		{"different commit", "12", history, with(sha, strings.Repeat("a", 40)), empty, false},
 		{"other author", "12", history, with("40228716", "1"), empty, false},
 		{"app attribution", "12", history, with("{", `{"performed_via_github_app":{},`), empty, false},
 		{"asset present", "12", history, with("[]", "[{}]"), empty, false},
 		{"unknown assets", "12", history, with("[]", "null"), empty, false},
-		{"tag exists", "12", history, releases, `[{"ref":"refs/tags/v0.2.0"}]`, false},
+		{"tag exists", "12", history, releases, `[{"ref":"refs/tags/v0.3.0"}]`, false},
 		{"tag unavailable", "12", history, releases, "null", false},
 		{"query failed", "12", history, releases, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const runs = "/actions/workflows/ci.yml/runs?event=workflow_dispatch&per_page=100&page=1"
 			const drafts = "/releases?per_page=100&page=1"
-			const tags = "/git/matching-refs/tags/v0.2.0"
+			const tags = "/git/matching-refs/tags/v0.3.0"
 			responses := map[string]string{runs: tc.runs, drafts: tc.releases, tags: tc.refs}
 			client := &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
 				path := strings.TrimPrefix(req.URL.String(), repository)

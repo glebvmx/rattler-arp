@@ -263,3 +263,61 @@ frame_ok p v = (ltb v 4095 || eqb v 65535) && mac_ok p.sha &&
 abbrev pub encode_frame : Packet → ℕ → Option (List ℕ)
 encode_frame p v = cond (frame_ok p v)
     (Some (ether_header p v ++ bytes p ++ pad v)) None
+
+pub record Slot : Type 0 where
+  pub key : Key
+  pub high : ℕ
+  pub pending : Bool
+  pub attempts : ℕ
+  pub sent : Bool
+  pub at : ℕ
+
+pub record Resolution : Type 0 where
+  pub slot : Slot
+  pub action : Action
+  pub replaced : ℕ
+  pub completed : ℕ
+
+abbrev pub due : Slot → ℕ → Bool
+due q t = not q.sent || (leb q.at t && leb 1000 (t - q.at))
+
+abbrev pub admit : Slot → ℕ → ℕ → Slot × ℕ
+admit q t n = cond (eqb n 0) (q, 0)
+    (record q { pending = true; high = n;
+        attempts = cond (q.pending && leb 3 q.attempts && due q t) 0 q.attempts },
+     cond q.pending q.high 0)
+
+abbrev pub finish : Slot → ℕ → Action → Bool
+finish q t a = eqb a.kind 1 || eqb t 18446744073709551615 || (leb 3 q.attempts && due q t)
+
+abbrev pub service : Slot → ℕ → Action → Packet → ℕ → Resolution
+service q t a p old =
+    cond (q.pending && finish q t a)
+        (record { slot = record q { pending = false; attempts = 0 };
+                  action = a; replaced = old; completed = q.high })
+    (cond (q.pending && due q t)
+        (record { slot = record q { sent = true; at = t; attempts = q.attempts + 1 };
+                  action = tx 5 p; replaced = old; completed = 0 })
+        (record { slot = q; action = signal 0; replaced = old; completed = 0 }))
+
+abbrev pub rejected : Slot → Resolution
+rejected q = record { slot = q; action = signal 3; replaced = 0; completed = 0 }
+
+abbrev pub ticket_id : List ℕ → ℕ
+ticket_id b = of_big_endian [ at b 4, at b 5, at b 6, at b 7, at b 8, at b 9, at b 10, at b 11 ]
+
+abbrev pub eligible : Slot → Event → Bool
+eligible q e = eqb e.kind 10 && same q.key e.key && valid e.key && mac_ok e.mac &&
+    eqb (length e.payload) 12 && ip_ok (ip e.payload 0) && not (eqb (ip e.payload 0) e.key.ip) &&
+    (eqb (ticket_id e.payload) 0 || ltb q.high (ticket_id e.payload))
+
+abbrev pub probe : Event → Packet
+probe e = record { op = 1; sha = e.mac; spa = ip e.payload 0; tha = 0; tpa = e.key.ip }
+
+abbrev pub schedule : State → Slot → Event → Resolution
+schedule s q e = let x = admit q s.now (ticket_id e.payload) in
+    cond (eligible q e) (service x.0 s.now (query s e.key) (probe e) x.1) (rejected q)
+
+abbrev pub resolve : State → Slot → Event → State × Resolution
+resolve s q e = let next = record s { now = e.now } in
+    cond (ltb e.now s.now) (s, rejected q) (next, schedule next q e)

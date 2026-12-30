@@ -82,6 +82,30 @@ Verbose test output contains machine-readable peer records. In each stand
 record, `Trace` is the replay input and `Expected` holds the post-event clock,
 action and cache rows for each step.
 
+## Resolver
+
+With `ARP_WORKER` set, run `go test ./simulator -count=1 -run '^TestResolver' -v`.
+These tests use the worker's `--resolve` mode. One fixed remote key follows
+the trusted bindings. Event 10 uses this key, the local MAC and 12 bytes of
+big-endian data containing the local IPv4 address and a uint64 ticket.
+Increasing tickets submit requests. Ticket zero polls the slot. Deliver
+incoming Ethernet frames as event 7 and poll explicitly for completion.
+Resolver timestamps are in milliseconds. Each ordinary report is prefixed
+with the returned key, high ticket, pending byte, attempt byte, sent byte,
+last send time, replaced ticket and completed ticket. The clock and ticket
+fields in this prefix are little-endian uint64 values. This binary test mode
+is separate from the JSON CLI. Run `FuzzResolverWorker` with one worker for
+differential fuzzing of the resolver protocol.
+
+`TestResolverDifferential` checks 10,000 seeded events across both policies
+plus invalid slot keys. `TestResolverPeers` exchanges actual worker frames,
+drops a request, checks the 999/1000 ms retry boundary and delays replies.
+It covers strict admission, a changed VID, timeout, late delivery, TTL,
+ticket replacement and a changed MAC. Each `resolver-evidence` JSON record
+contains the remote key and input trace. Its `Actual` array contains the
+worker's clock, slot, action, replaced and completed tickets and cache rows
+after each event, checked against the Go oracle.
+
 ## JSON input
 
 Use `-trace FILE` or `-trace -` for stdin. The [sample](sample.json) requests

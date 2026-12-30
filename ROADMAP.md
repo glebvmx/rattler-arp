@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.2.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.3.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -17,11 +17,14 @@ The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first 
 
 The [frame adapter](DESIGN.md#ethernet-ii-adapter) verifies the supplied VID, EtherType and link addresses, extracts the 28-byte message and generates padded output. The [AnTT record](PROOFS.md) and [end-to-end tests](simulator/README.md) document the boundary.
 
-## v0.3.0–v0.5.0 — Full protocol path
+## v0.3.0 — Next-hop resolution
+
+The [per-neighbor resolver](DESIGN.md#next-hop-resolution) coalesces misses, retains the newest packet ID, spaces retries, times out, revalidates expired bindings and reports delivery or discard. See [RFC 1122 §2.3.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2), [P15–P18](PROOFS.md#obligations) and the [loss and delayed-reply traces](simulator/README.md#resolver).
+
+## v0.4.0–v0.5.0 — Full protocol path
 
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |
-| v0.3.0 | Resolve a next hop on a cache miss. Coalesce requests, bound pending packets, retry, time out, rate-limit requests, revalidate stale neighbors and drain or discard the queue. | Deterministic loss and delayed-reply traces. Prove queue bounds, one completion per pending item and isolation of retries by key. Follow [RFC 1122 §2.3.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2). |
 | v0.4.0 | Implement [RFC 5227](https://www.rfc-editor.org/rfc/rfc5227.html) probing, randomized timing supplied explicitly, announcements, ongoing detection, defense and relinquishment. Handle probes with a zero sender IP without learning that address. | Check simultaneous probes, repeated conflicts, defense intervals and link changes. Prove that a tentative address cannot become usable before required checks. |
 | v0.5.0 | Generalize [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) hardware and protocol address lengths. Add explicit profile selection and separately configured Proxy ARP. | Prove length arithmetic, reject unsupported profiles safely, retain the IPv4 specialization and demonstrate that proxy replies require a matching rule. |
 

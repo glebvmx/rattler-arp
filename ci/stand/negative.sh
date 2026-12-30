@@ -24,7 +24,7 @@ negative_controls() (
     }
     reject P01 encode '1,100s/a\[2\], a\[3\]/a[3], a[2]/'
     reject P02 header 's/b\[0\] == 0/b[28] == 0/'
-    reject P03 step 's/s.now = e.now;/s.now = 0;/'
+    reject P03 step '/^pub fn step(/,/^}/s/s.now = e.now;/s.now = 0;/'
     reject P04 install 's/next.push(v);/next.push(v); next.push(v);/'
     reject P05 commit 's/if !fixed \&\& pinned/if fixed \&\& pinned/'
     reject P06 apply 's/if !valid_key(e.key) {/if !valid_key(e.key) { s.cache = Vec::new();/'
@@ -36,5 +36,9 @@ negative_controls() (
     reject P12 addressed 's/src == p.sha/src != p.sha/'
     reject P13 encode_frame 's/0u8; 14/0u8; 13/'
     reject P14 adapt 's/return Event { kind: 6/return Event { kind: 5/'
+    reject P15 service 's/q.attempts += 1;/q.attempts = 4;/'
+    reject P16 admit 's/if q.pending { q.high }/if q.pending { ticket }/'
+    reject P17 schedule 's/!equal(q.key, e.key)/!same_link(q.key, e.key)/'
+    reject P18 due 's/t - q.at >= 1000/t - q.at >= 999/'
 )
 negative_controls

@@ -16,10 +16,14 @@ Treat every ARP field as untrusted. A valid format establishes only that the mes
 | Strict policy | Learning, replying to received requests, static installation and lookup hits require an exact IP/MAC pair on the configured interface and VLAN. Local Request and Announce commands do not consult this list. A claim on the local IP can signal a conflict before policy checks. Copying a trusted pair can still bypass the filter. |
 | Static mapping | Network traffic cannot change a configured binding. A stale administrative binding can still direct traffic to the wrong peer. |
 | Expiry | The supplied time controls freshness. A bad clock can delay expiry or make entries disappear early. |
-| Resource pressure | Bound cache size, trace lengths and processing budgets. Flood control and pending-packet limits are explicit milestones. |
+| Resource pressure | Each resolver slot holds one ticket and issues at most one request per second. Bound the total slot count, aggregate requests, trace length and processing budget at the adapter. |
 | Frame metadata | The frame path checks source against SHA, destination and VID against local configuration. Tag provenance and FCS validation remain host responsibilities. Supplying payload-only events bypasses the frame checks. |
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.2.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+The [resolver](DESIGN.md#next-hop-resolution) trusts the host to supply local identities and one persistent slot per key. Recreating a slot to handle another packet can bypass cooldown and replay an old ticket. Keep high-water marks across idle periods. On ticket exhaustion, stop admission and retire the generation safely. On reconfiguration, cancel outstanding buffers, fence late results and preserve the request interval across resets. Never share slots across VRFs. Raw transmit commands bypass the resolver and must be controlled separately.
+
+Strict mode allows sending a query before a binding exists. It prevents an unlisted answer from satisfying the lookup. An allowed cache update need not be a response to the specific request. An ARP reply carries no resolver ticket.
+
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.3.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
 
 ## Reporting a concern
 
