@@ -1167,3 +1167,58 @@ pub fn inspect(mut s: State, q: Inspector, e: &Event) -> (State, (Inspector, Act
     let (next, a) = inspect_frame(s, &port, e);
     (next, (port, a))
 }
+
+/// A single host-owned lifetime. An index alone cannot identify a Linux link.
+#[derive(Clone, Copy)]
+pub struct Session {
+    pub generation: u64,
+    pub active: bool,
+    pub local: Key,
+    pub mac: u64,
+}
+
+impl Model for Session {
+    ghost Value = { specs.Session };
+    ghost Session = {
+        λ generation active local mac. record {
+            generation = generation; active = active; local = local; mac = mac
+        }
+    };
+}
+
+/// Retire the whole generation, including static and policy rows.
+/// A late control event still fences the link without moving the clock back.
+fn retire(mut s: State, now: u64) -> State
+    ensures { result ≡ specs.retire s now }
+{
+    if s.now < now { s.now = now; }
+    s.cache = Vec::new();
+    s.trusted = Vec::new();
+    s
+}
+
+fn session_scope(q: Session, generation: u64, e: &Event) -> bool
+    ensures { result ≡ specs.session_scope q generation e.now }
+{
+    q.active && generation == q.generation && same_link(e.key, q.local) &&
+        (e.kind == 1 || ((e.kind == 7 || e.kind == 8) && equal(e.key, q.local) && e.mac == q.mac))
+}
+
+/// Only the serialized host can bind (16) or fence (17). The data path
+/// admits Ethernet receive, Ethernet request and lookup in the active lifetime.
+pub fn session_step(s: State, mut q: Session, generation: u64, e: &Event) -> (State, (Session, Action))
+    ensures { result ≡ specs.session_step s q generation e.now }
+{
+    if e.kind == 16 && generation > q.generation {
+        let active = e.now >= s.now && valid_key(e.key) && valid_mac(e.mac) && e.payload.len() == 0;
+        let next = Session { generation, active, local: e.key, mac: e.mac };
+        return (retire(s, e.now), (next, signal(if active { 0 } else { 3 })));
+    }
+    if e.kind == 17 && generation == q.generation {
+        q.active = false;
+        return (retire(s, e.now), (q, signal(0)));
+    }
+    if !session_scope(q, generation, e) { return (s, (q, signal(3))); }
+    let (state, a) = ethernet_step(s, e);
+    (state, (q, a))
+}

@@ -585,3 +585,28 @@ inspect s q e = let next = record s { now = e.now } in
     cond (ltb e.now s.now) (s, (q, signal 3))
     (cond (port_ok q && valid e.key && link e.key q.local)
         (inspect_event next q e) (next, (q, signal 3)))
+
+pub record Session : Type 0 where
+  pub generation : ℕ
+  pub active : Bool
+  pub local : Key
+  pub mac : ℕ
+
+abbrev pub retire : State → ℕ → State
+retire s t = record s { now = cond (ltb s.now t) t s.now; cache = []; trusted = [] }
+
+abbrev pub session_scope : Session → ℕ → Event → Bool
+session_scope q n e = q.active && eqb n q.generation && link e.key q.local &&
+    (eqb e.kind 1 || ((eqb e.kind 7 || eqb e.kind 8) && same e.key q.local && eqb e.mac q.mac))
+
+abbrev pub bind_ok : State → Event → Bool
+bind_ok s e = leb s.now e.now && valid e.key && mac_ok e.mac && eqb (length e.payload) 0
+
+abbrev pub session_step : State → Session → ℕ → Event → State × (Session × Action)
+session_step s q n e = let ok = bind_ok s e in let r = ethernet_step s e in
+    cond (eqb e.kind 16 && ltb q.generation n)
+        (retire s e.now, (record { generation = n; active = ok; local = e.key; mac = e.mac },
+                         signal (cond ok 0 3)))
+    (cond (eqb e.kind 17 && eqb n q.generation)
+        (retire s e.now, (record q { active = false }, signal 0))
+    (cond (session_scope q n e) (r.0, (q, r.1)) (s, (q, signal 3))))

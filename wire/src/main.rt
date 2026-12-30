@@ -4,6 +4,7 @@
 use arp::{acd_step, Acd, resolve, Slot, Action, Entry, Event, Key, State, decode, encode, encode_frame, ethernet_step, lookup, step};
 use arp::{decode_profile, encode_profile, proxy_step, Profile, ProxyRule};
 use arp::{inspect, publish, Inspector, Lease};
+use arp::{session_step, Session};
 use std::io::{self, Read, Write};
 use std::hint::black_box;
 use std::time::Instant;
@@ -190,12 +191,15 @@ fn replay(mode: &str) {
             limit: number(&b, &mut i, 2) as u16, window: 0, used: 0, version: 0, leases: Vec::new(),
         })
     } else { None };
+    let mut session = Session { generation: 0, active: false,
+        local: Key { iface: 0, vlan: 0, ip: 0 }, mac: 0 };
     let mut s = State { now: 0, ttl, capacity, strict: strict != 0, cache: Vec::new(), trusted };
     let mut out = Vec::new();
     let mut events = 0usize;
     while i < b.len() {
         events += 1;
         assert!(events <= 100000);
+        let generation = if mode == "--linux" { number(&b, &mut i, 8) } else { 0 };
         let route = if mode == "--proxy" {
             let vrf = number(&b, &mut i, 4) as u32;
             let rule = ProxyRule {
@@ -221,6 +225,17 @@ fn replay(mode: &str) {
         let mut replaced = 0u64;
         let mut completed = 0u64;
         let (next, action) = match (detector, slot) {
+            _ if mode == "--linux" => {
+                let (state, (r, a)) = session_step(s, session, generation, &event);
+                session = r;
+                out.extend_from_slice(&r.generation.to_le_bytes());
+                out.push(r.active as u8);
+                out.extend_from_slice(&r.local.iface.to_le_bytes());
+                out.extend_from_slice(&r.local.vlan.to_le_bytes());
+                out.extend_from_slice(&r.local.ip.to_le_bytes());
+                out.extend_from_slice(&r.mac.to_le_bytes());
+                (state, a)
+            }
             (Some(q), _) => {
                 let (state, (r, a)) = acd_step(s, q, &event);
                 detector = Some(r);
@@ -335,7 +350,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 1 { replay(""); }
     else if args.len() == 2 && (args[1] == "--resolve" || args[1] == "--acd" ||
-            args[1] == "--proxy" || args[1] == "--inspect") { replay(&args[1]); }
+            args[1] == "--proxy" || args[1] == "--inspect" || args[1] == "--linux") { replay(&args[1]); }
     else if args.len() == 2 && args[1] == "--profile" { profiles(); }
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }

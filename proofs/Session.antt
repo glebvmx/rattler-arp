@@ -1,0 +1,44 @@
+from RattleGenerated.Prelude use Bool, [], cond, eqb, false, leb, length, ltb, true, ℕ,
+    ◌&&◌, ◌<◌, ◌||◌, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.arp.specs use Session, State, Event, signal, session_scope, bind_ok, session_step, retire, link, same
+
+-- P37. A new device, even one reusing the same ifindex, inherits no rows.
+pub fresh : (s : State) (q : Session) (n : ℕ) (e : Event) →
+    e.kind ≡ 16 → q.generation < n →
+    ((session_step s q n e).0.cache ≡ []) ×
+    ((session_step s q n e).0.trusted ≡ []) ×
+    ((session_step s q n e).1.0.generation ≡ n) ×
+    ((session_step s q n e).1.0.active ≡ bind_ok s e)
+fresh s q n e bind newer = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub no_rebind : (s : State) (q : Session) (n : ℕ) (e : Event) →
+    e.kind ≡ 16 → n ≤ q.generation → session_step s q n e ≡ (s, (q, signal 3))
+no_rebind s q n e bind old = grind_qf
+
+-- P38. A current fence drains all entries even with a regressing timestamp.
+pub fenced : (s : State) (q : Session) (e : Event) → e.kind ≡ 17 →
+    ((session_step s q q.generation e).1.0.active ≡ false) ×
+    ((session_step s q q.generation e).0.cache ≡ []) ×
+    ((session_step s q q.generation e).0.trusted ≡ []) ×
+    (s.now ≤ (session_step s q q.generation e).0.now)
+fenced s q e stop = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub closed : (s : State) (q : Session) (n : ℕ) (e : Event) →
+    q.active ≡ false → e.kind ≢ 16 → e.kind ≢ 17 → session_step s q n e ≡ (s, (q, signal 3))
+closed s q n e off payload_kind other = grind_qf
+
+-- P39. Stale deliveries and a delayed fence cannot affect the new lifetime.
+pub stale : (s : State) (q : Session) (n : ℕ) (e : Event) →
+    n < q.generation → session_step s q n e ≡ (s, (q, signal 3))
+stale s q n e old = grind_qf
+
+pub data_scope : (s : State) (q : Session) (n : ℕ) (e : Event) →
+    e.kind ≢ 16 → e.kind ≢ 17 → (session_step s q n e).1.1.kind ≢ 3 →
+    (q.active ≡ true) × (n ≡ q.generation) × (link e.key q.local ≡ true)
+data_scope s q n e payload_kind other pass = (grind_qf, grind_qf, grind_qf)
+
+-- P40. Both Ethernet operations are tied to the bound endpoint.
+pub endpoint : (s : State) (q : Session) (n : ℕ) (e : Event) →
+    7 ≤ e.kind → e.kind ≤ 8 → (session_step s q n e).1.1.kind ≢ 3 →
+    (same e.key q.local ≡ true) × (e.mac ≡ q.mac)
+endpoint s q n e lo hi pass = (grind_qf, grind_qf)
