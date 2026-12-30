@@ -49,6 +49,8 @@ Each row below is checked under the assumptions stated here. The final column li
 | P35 | [charged, exhausted, metered and budget](proofs/Inspection.antt) connect a scoped receive to its quota charge, give cache preservation on exhaustion and bound successful charges in an aligned second. | Change the window divisor from 1,000 to 999. |
 | P36 | [inspected_hit](proofs/Inspection.antt) requires link scope and current sender authorization for inspected lookup hits. | Invert the lease decision on a hit. |
 
+P34 checks the local identity and sender of a received frame. The comment about publisher authority in the [proof source](proofs/Inspection.antt#L75) describes an external assumption. The adapter must restrict publication to an [authorized writer](SECURITY.md#inspection-authority).
+
 The [inspection contracts](src/lib.rt#L1004) model `publish` and `inspect` separately. The quota induction starts with usage at most the configured limit, threads the returned inspector through a finite sequence of charges and assumes all timestamps in that sequence share an aligned second. It says nothing about a sliding window or aggregate CPU. Publication and ingress require one serialized, dedicated state per port and VLAN in each VRF. The proofs assume trustworthy port identity, DHCP publisher, monotone time and configuration. They cannot establish those inputs from network data.
 
 The [proxy contract](src/lib.rt#L988) takes route metadata as input. P28 verifies the supplied decision. It cannot establish reachability, freshness, physical interface identity or absence of directed broadcasts. P01 remains the round-trip theorem for the 28-byte codec. For variable widths we prove size, header and field boundaries. The general round trip is tested.
