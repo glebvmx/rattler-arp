@@ -1000,3 +1000,170 @@ pub fn proxy_step(mut s: State, vrf: u32, r: ProxyRule, e: &Event) -> (State, Ac
         }
     }
 }
+
+/// Absolute expiry in the same monotone millisecond domain as Event.now.
+#[derive(Clone, Copy)]
+pub struct Lease {
+    pub key: Key,
+    pub mac: u64,
+    pub until: u64,
+}
+
+impl Model for Lease {
+    ghost Value = { specs.Lease };
+    ghost Lease = {
+        λ key mac until. record { key = key; mac = mac; until = until }
+    };
+}
+
+/// Pair with a dedicated State per VRF, ingress interface and VLAN.
+/// Only the privileged snapshot publisher can change the lease generation.
+#[derive(Drop)]
+pub struct Inspector {
+    pub local: Key,
+    pub mac: u64,
+    pub trusted: bool,
+    pub limit: u16,
+    pub window: u64,
+    pub used: u16,
+    pub version: u64,
+    pub leases: Vec<Lease>,
+}
+
+impl Model for Inspector {
+    ghost Value = { specs.Inspector };
+    ghost Inspector = {
+        λ local mac trusted limit window used version leases. record {
+            local = local; mac = mac; trusted = trusted; limit = limit;
+            window = window; used = used; version = version; leases = leases;
+        }
+    };
+}
+
+fn port_ok(q: &Inspector) -> bool
+    ensures { result ≡ specs.port_ok q.now }
+{
+    valid_key(q.local) && valid_mac(q.mac)
+}
+
+fn fresh_row(v: Lease, local: Key, mac: u64, now: u64, prev: u32) -> bool
+    ensures { result ≡ specs.fresh_row v local mac now prev }
+{
+    same_link(v.key, local) && valid_ip(v.key.ip) && v.key.ip != local.ip &&
+        v.key.ip > prev && valid_mac(v.mac) && v.mac != mac && now < v.until
+}
+
+fn ordered(rows: &[Lease], local: Key, mac: u64, now: u64) -> bool
+    ensures { result ≡ specs.ordered rows.now local mac now 0 }
+{
+    let mut prev = 0u32;
+    for row in rows {
+        if !fresh_row(*row, local, mac, now, prev) { return false; }
+        prev = row.key.ip;
+    }
+    true
+}
+
+/// A newer invalid table consumes the version and revokes all leases.
+/// Never reset the ingress budget on a control-plane update.
+pub fn publish(mut s: State, mut q: Inspector, now: u64, version: u64, rows: Vec<Lease>)
+    -> (State, (Inspector, Action))
+    ensures { result ≡ specs.publish s q now version rows }
+{
+    if now < s.now { return (s, (q, signal(3))); }
+    s.now = now;
+    if !port_ok(&q) || version <= q.version { return (s, (q, signal(3))); }
+    q.version = version;
+    // A zero TTL discards all dynamic rows, including future timestamps.
+    s.cache = filter(&s.cache, q.local, 0, now, 0);
+    if rows.len() > 256 || !ordered(&rows, q.local, q.mac, now) {
+        q.leases = Vec::new();
+        return (s, (q, signal(3)));
+    }
+    q.leases = rows;
+    (s, (q, signal(0)))
+}
+
+fn lease_for(rows: &[Lease], k: Key) -> Option<Lease>
+    ensures { result ≡ specs.lease_for rows.now k }
+{
+    for row in rows {
+        if equal(row.key, k) { return Some(*row); }
+    }
+    None
+}
+
+fn authorized(q: &Inspector, k: Key, mac: u64, now: u64) -> bool
+    ensures { result ≡ specs.authorized q.now k mac now }
+{
+    if q.trusted { return true; }
+    if q.version == 0 { return false; }
+    match lease_for(&q.leases, k) {
+        None => false,
+        Some(v) => v.mac == mac && now < v.until,
+    }
+}
+
+fn inspect_query(s: &State, q: &Inspector, k: Key) -> Action
+    ensures { result ≡ specs.inspect_query s.now q.now k }
+{
+    let a = query(s, k);
+    if a.kind == 1 && authorized(q, k, a.mac, s.now) { return a; }
+    signal(2)
+}
+
+/// Charge before decoding. Even malformed input consumes one admission.
+fn charge(mut q: Inspector, now: u64) -> (Inspector, bool)
+    ensures { result ≡ specs.charge q now }
+{
+    let window = now / 1000;
+    if q.window != window {
+        q.window = window;
+        q.used = 0;
+    }
+    if q.used >= q.limit { return (q, false); }
+    q.used += 1;
+    (q, true)
+}
+
+fn inspect_frame(s: State, q: &Inspector, e: &Event) -> (State, Action)
+    requires { e.now.kind ≡ 7 }
+    ensures { result ≡ specs.inspect_frame s q.now e.now }
+{
+    let input = adapt(e);
+    match decode(&input.payload) {
+        None => (s, signal(3)),
+        Some(p) => {
+            let k = on_link(e.key, p.spa);
+            if p.sha == q.mac || !authorized(q, k, p.sha, e.now) { return (s, signal(3)); }
+            step(s, &input)
+        }
+    }
+}
+
+/// Use this entry point for inspected lookup, static administration and
+/// Ethernet receive. Raw payload or publication events cannot bypass it.
+pub fn inspect(mut s: State, q: Inspector, e: &Event) -> (State, (Inspector, Action))
+    ensures { result ≡ specs.inspect s q e.now }
+{
+    if e.now < s.now { return (s, (q, signal(3))); }
+    s.now = e.now;
+    if !port_ok(&q) || !valid_key(e.key) || !same_link(e.key, q.local) {
+        return (s, (q, signal(3)));
+    }
+    if e.kind == 1 {
+        let a = inspect_query(&s, &q, e.key);
+        return (s, (q, a));
+    }
+    if e.kind == 2 || e.kind == 3 {
+        let (next, a) = step(s, e);
+        return (next, (q, a));
+    }
+    if e.kind != 7 || !equal(e.key, q.local) || e.mac != q.mac {
+        return (s, (q, signal(3)));
+    }
+    let (port, pass) = charge(q, e.now);
+    if !pass { return (s, (port, signal(3))); }
+    let (next, a) = inspect_frame(s, &port, e);
+    (next, (port, a))
+}

@@ -3,6 +3,7 @@
 
 use arp::{acd_step, Acd, resolve, Slot, Action, Entry, Event, Key, State, decode, encode, encode_frame, ethernet_step, lookup, step};
 use arp::{decode_profile, encode_profile, proxy_step, Profile, ProxyRule};
+use arp::{inspect, publish, Inspector, Lease};
 use std::io::{self, Read, Write};
 use std::hint::black_box;
 use std::time::Instant;
@@ -133,6 +134,33 @@ fn flag(b: &[u8], i: &mut usize) -> bool {
     v == 1
 }
 
+fn inspection_report(q: &Inspector, out: &mut Vec<u8>) {
+    out.extend_from_slice(&q.window.to_le_bytes());
+    out.extend_from_slice(&q.used.to_le_bytes());
+    out.extend_from_slice(&q.version.to_le_bytes());
+    out.extend_from_slice(&(q.leases.len() as u16).to_le_bytes());
+    for v in &q.leases {
+        out.extend_from_slice(&v.key.iface.to_le_bytes());
+        out.extend_from_slice(&v.key.vlan.to_le_bytes());
+        out.extend_from_slice(&v.key.ip.to_le_bytes());
+        out.extend_from_slice(&v.mac.to_le_bytes());
+        out.extend_from_slice(&v.until.to_le_bytes());
+    }
+}
+
+// Only the private harness can select the administrative snapshot path.
+fn snapshot(s: State, q: Inspector, now: u64, b: &[u8], i: &mut usize)
+    -> (State, (Inspector, Action)) {
+    let version = number(b, i, 8);
+    let count = number(b, i, 2);
+    assert!(count <= 257); // Include one over-limit negative case.
+    let mut rows = Vec::new();
+    for _ in 0..count {
+        rows.push(Lease { key: key(b, i), mac: number(b, i, 8), until: number(b, i, 8) });
+    }
+    publish(s, q, now, version, rows)
+}
+
 fn replay(mode: &str) {
     let b = input_bytes();
     let mut i = 0;
@@ -155,6 +183,12 @@ fn replay(mode: &str) {
         let mac = number(&b, &mut i, 8);
         Some(Acd { key: k, mac, phase: 0, at: 0, wait: 0, conflicts: 0, rate_at: 0,
             defended: false, defense_at: 0 })
+    } else { None };
+    let mut inspector = if mode == "--inspect" {
+        Some(Inspector {
+            local: key(&b, &mut i), mac: number(&b, &mut i, 8), trusted: flag(&b, &mut i),
+            limit: number(&b, &mut i, 2) as u16, window: 0, used: 0, version: 0, leases: Vec::new(),
+        })
     } else { None };
     let mut s = State { now: 0, ttl, capacity, strict: strict != 0, cache: Vec::new(), trusted };
     let mut out = Vec::new();
@@ -211,6 +245,18 @@ fn replay(mode: &str) {
                 completed = r.completed;
                 frame = Some(k.vlan);
                 (state, r.action)
+            }
+            _ if inspector.is_some() => {
+                let q = inspector.take().unwrap();
+                let (state, (r, a)) = if kind == 15 {
+                    assert!(k.iface == 0 && k.vlan == 0 && k.ip == 0 && mac == 0 && n == 0);
+                    snapshot(s, q, now, &b, &mut i)
+                } else {
+                    inspect(s, q, &event)
+                };
+                inspection_report(&r, &mut out);
+                inspector = Some(r);
+                (state, a)
             }
             _ if route.is_some() => {
                 let (vrf, rule) = route.unwrap();
@@ -288,7 +334,8 @@ fn bench() {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 1 { replay(""); }
-    else if args.len() == 2 && (args[1] == "--resolve" || args[1] == "--acd" || args[1] == "--proxy") { replay(&args[1]); }
+    else if args.len() == 2 && (args[1] == "--resolve" || args[1] == "--acd" ||
+            args[1] == "--proxy" || args[1] == "--inspect") { replay(&args[1]); }
     else if args.len() == 2 && args[1] == "--profile" { profiles(); }
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
