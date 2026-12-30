@@ -568,8 +568,10 @@ fn replay_core() {
         out.push(next.strict as u8);
         out.push(next.trusted.len() as u8);
         for row in &next.trusted {
-            out.extend_from_slice(&row.key.ip.to_le_bytes());
+            put_key(&mut out, row.key);
             out.extend_from_slice(&row.mac.to_le_bytes());
+            out.extend_from_slice(&row.at.to_le_bytes());
+            out.push(row.fixed as u8);
         }
         out.push(slots.len() as u8);
         for slot in slots {
