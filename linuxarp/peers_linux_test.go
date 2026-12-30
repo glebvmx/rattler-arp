@@ -236,6 +236,7 @@ func testLinuxPeer(t *testing.T, vlan uint16) {
 	run("ip", "addr", "add", "192.0.2.253/32", "dev", "arp7a")
 	fence("newaddr")
 	bind(key)
+	resolve() // DELADDR must retire a session with a live neighbor.
 	run("ip", "addr", "del", "192.0.2.253/32", "dev", "arp7a")
 	fence("deladdr")
 	bind(key)
