@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Verification plan](PROOFS.md)
 
-This revision is a design proposal. It offers no implementation for deployment. No production security assessment has been performed.
+This research library has had no production security assessment. Run the replay and benchmark tools on bounded, trusted trace configurations in an isolated environment. The worker accepts a private binary protocol from the Go harness. Do not expose its stdin as a network service.
 
 ## Trusted inputs
 
@@ -19,7 +19,7 @@ Treat every ARP field as untrusted. A valid format establishes only that the mes
 | Resource pressure | Bound cache size, trace lengths and processing budgets. Flood control and pending-packet limits are explicit milestones. |
 | Frame metadata | The first codec sees only the ARP payload. It cannot validate the Ethernet source, tag provenance, destination or FCS. |
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the proposed initial API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.1.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
 
 ## Reporting a concern
 

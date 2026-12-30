@@ -1,23 +1,49 @@
 # rattler-arp
 
-[Русский](README.ru.md) · [Roadmap](ROADMAP.md) · [Design](DESIGN.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Handoff](HANDOFF.md)
+[Русский](README.ru.md) · [Design](DESIGN.md) · [Proofs](PROOFS.md) · [Simulator](simulator/README.md) · [Measurements](benchmark/results/measurements.md) · [Roadmap](ROADMAP.md)
 
-A design for a deterministic Ethernet/IPv4 ARP engine in [Rattler](https://github.com/glebvmx/rattler), with AnTT contracts and an independent Go reference. The intended consumer is **HOP NOS Core**.
+A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
-**Project status — design only.** This revision contains documentation. There is no published implementation, checked ARP theorem, benchmark result or v0.1.0 release.
+**v0.1.0 is a research library.** It does not open a network interface. Ethernet framing, active retries, RFC 5227 address defense and integration with HOP NOS Core are [future work](ROADMAP.md).
 
-## What the first milestone covers
+## Follow one binding
 
-The adapter supplies exactly 28 ARP bytes, an interface ID, a VLAN scope and a monotonic timestamp. The planned core decodes requests, replies and gratuitous announcements, updates a scoped neighbor cache and returns actions. The caller performs I/O.
+A request from 192.0.2.2 arrives on interface 1, VLAN 10, at 100 ms. The target is local. With a matching trusted MAC and a 30 ms TTL the core returns a reply. A lookup hits at 129 ms and misses at 130 ms even if no timer has fired. A lookup on VLAN 20 misses throughout. See the [checked witness](proofs/Cache.antt) and [receive rules](DESIGN.md).
 
-For example, a host on VLAN 10 may receive a request for its own IPv4 address. In strict mode, the sender must match the configured IP/MAC pair on that interface and VLAN. A match permits learning and a reply. An unknown pair leaves the cache unchanged. A matching entry on VLAN 20 grants no permission on VLAN 10.
+Strict mode requires an exact IP/MAC pair on the ingress interface and VLAN. Rejecting a packet leaves the cache intact. A sender can still copy an allowed pair. [ARP provides no authentication](SECURITY.md).
 
-The [roadmap](ROADMAP.md) extends this payload profile to Ethernet framing, active resolution, address conflict detection, inspection and integration with HOP NOS Core. ARP itself does not authenticate a sender.
+## Try the Go reference
 
-## How to review this design
+Use Go 1.27.5 to reproduce CI. The Go packages depend only on the standard library.
 
-1. Follow the receive path and time rules in [DESIGN.md](DESIGN.md).
-2. Check the planned claims, assumptions and negative controls in [PROOFS.md](PROOFS.md).
-3. Consult [HANDOFF.md](HANDOFF.md) for the pause point and resumption criteria.
+```sh
+go test -count=1 ./oracle
+go test -count=1 ./...
+```
 
-The primary protocol reference is [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html). The cache policy and strict allowlist are explicit design choices.
+The second command skips worker-dependent tests unless `ARP_WORKER` is set. These Go checks alone do not establish a Rattler proof.
+
+## Run the checked worker
+
+With the [pinned toolchain and offline dependencies](PROOFS.md#reproduce-the-checks) configured, run from a clean checkout on Linux x86-64.
+
+```sh
+FRESH_CHECK=1 bash ci/stand/check.sh
+export ARP_WORKER="$PWD/bazel-bin/wire/worker"
+go run ./cmd/arp-sim -trace simulator/sample.json
+go run ./cmd/arp-sim -seed 826 -steps 100000
+```
+
+Use the fresh check only on a new independent verification setup. The release procedure reuses the original outputs. The [simulator](simulator/README.md) compares action fields, transmitted bytes and every cache entry after every event.
+
+## Use the library
+
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.1.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+
+- `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
+- `step(State, &Event) -> (State, Action)` consumes the previous state. Only the host performs I/O.
+- `lookup(&State, Key, u64) -> Option<u64>` checks time and policy immediately.
+
+The initial table uses linear scans. In the [paired run](benchmark/README.md), a last-row hit at 1,024 entries took about 508 ns in Rattler and 26 ns in the Go map. Account for table size when evaluating this version.
+
+[Apache-2.0](LICENSE) · [Attribution](NOTICE) · [Engineering handoff](HANDOFF.md)
