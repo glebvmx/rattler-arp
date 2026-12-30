@@ -111,6 +111,26 @@ done
 grep -Fq -- "--- PASS: TestInspectionBoundaries " "$LOG_DIR/tests.log"
 sed -n 's/^.*: inspection-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/inspection.jsonl"
 test "$(wc -l < "$LOG_DIR/inspection.jsonl")" -eq 15
+for vid in 65535 0 100 4094; do
+    grep -Fq -- "--- PASS: TestSessionDifferential/vlan=$vid " "$LOG_DIR/tests.log"
+done
+for test in SessionBoundaries SessionInputLimits SessionTranscript SessionRetirement AuxData CaptureBoundary VethNormalization LinkNotices NotificationLoss; do
+    grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
+done
+# Two disposable namespaces, no named mounts, external peers or host interfaces.
+go vet -tags arpe2e ./linuxarp
+export ARP_ORIG_NS
+ARP_ORIG_NS=$(readlink /proc/self/ns/net)
+unshare --user --map-root-user --net -- go test -count=1 -tags arpe2e -run '^TestLinuxPeers$' -v ./linuxarp >"$LOG_DIR/linux.log" 2>&1 || {
+    tail -30 "$LOG_DIR/linux.log" >&2
+    exit 1
+}
+if grep -q -- '--- SKIP:' "$LOG_DIR/linux.log"; then exit 1; fi
+for vid in 65535 100; do
+    grep -Fq -- "--- PASS: TestLinuxPeers/vlan=$vid " "$LOG_DIR/linux.log"
+done
+sed -n 's/^.*: linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/linux.jsonl"
+test "$(wc -l < "$LOG_DIR/linux.jsonl")" -eq 2
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do

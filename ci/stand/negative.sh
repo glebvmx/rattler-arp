@@ -58,5 +58,9 @@ negative_controls() (
     reject P34 inspect_frame '/^fn inspect_frame(/,/^}/s/p.sha == q.mac/p.sha != q.mac/'
     reject P35 charge 's/let window = now \/ 1000/let window = now \/ 999/'
     reject P36 inspect_query '/^fn inspect_query(/,/^}/s/\&\& authorized/\&\& !authorized/'
+    reject P37 session_step '/^pub fn session_step(/,/^}/s/generation > q.generation/generation >= q.generation/'
+    reject P38 retire '/^fn retire(/,/^}/s/s.trusted = Vec::new();//'
+    reject P39 session_scope '/^fn session_scope(/,/^}/s/generation == q.generation/generation <= q.generation/'
+    reject P40 session_scope '/^fn session_scope(/,/^}/s/e.mac == q.mac/e.mac != q.mac/'
 )
 negative_controls

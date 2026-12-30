@@ -72,7 +72,7 @@ pub lease_match : (q : Inspector) (k : Key) (m t : ℕ) (v : Lease) →
     (0 < q.version) × (v.mac ≡ m) × (t < v.until)
 lease_match q k m t v untrusted granted hit = (grind_qf, grind_qf, grind_qf)
 
--- P34. Only the host can identify an authorized lease publisher.
+-- P34. The local identity and sender must pass the receive gate.
 pub frame_gate : (s : State) (q : Inspector) (e : Event) → e.kind ≡ 7 →
     (inspect s q e).1.1.kind ≢ 3 →
     (same e.key q.local ≡ true) × (e.mac ≡ q.mac) × (inspect_gate q e ≡ true)
