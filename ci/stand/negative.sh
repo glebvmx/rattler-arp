@@ -40,5 +40,10 @@ negative_controls() (
     reject P16 admit 's/if q.pending { q.high }/if q.pending { ticket }/'
     reject P17 schedule 's/!equal(q.key, e.key)/!same_link(q.key, e.key)/'
     reject P18 due 's/t - q.at >= 1000/t - q.at >= 999/'
+    reject P19 usable 's/q.phase == 5 || q.phase == 6/q.phase == 4 || q.phase == 6/'
+    reject P20 acd_timer 's/{ 2000 } else { 1000 + jitter }/{ 1999 } else { 1000 + jitter }/'
+    reject P21 acd_observe 's/if !usable(q) { return acd_conflict(q, t); }/if !usable(q) { return (q, signal(8)); }/'
+    reject P22 acd_conflict 's/q.defense_at, 10000/q.defense_at, 9999/'
+    reject P23 acd_start 's/q.rate_at, 60000/q.rate_at, 59999/'
 )
 negative_controls

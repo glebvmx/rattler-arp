@@ -69,7 +69,7 @@ go test -count=1 -v ./... >"$LOG_DIR/tests.log" 2>&1 || {
     exit 1
 }
 if grep -q -- '--- SKIP:' "$LOG_DIR/tests.log"; then exit 1; fi
-# Require both peer exchanges even when all remaining tests pass.
+# Require all peer exchanges even when the remaining tests pass.
 for vid in 65535 100; do
     grep -Fq -- "--- PASS: TestEthernetPeers/vlan=$vid " "$LOG_DIR/tests.log" || {
         echo "Missing Ethernet peer exchange for VLAN $vid" >&2
@@ -86,6 +86,14 @@ for strict in true false; do
 done
 sed -n 's/^.*: resolver-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/resolver.jsonl"
 test "$(wc -l < "$LOG_DIR/resolver.jsonl")" -ge 12
+for scenario in simultaneous-probes defense-boundaries vid-recovery link-change active-probe jitter-boundaries rate-limit; do
+    grep -Fq -- "--- PASS: TestACDPeers/$scenario " "$LOG_DIR/tests.log"
+done
+for strict in true false; do
+    grep -Fq -- "--- PASS: TestACDDifferential/strict=$strict " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: acd-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/acd.jsonl"
+test "$(wc -l < "$LOG_DIR/acd.jsonl")" -ge 20
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do

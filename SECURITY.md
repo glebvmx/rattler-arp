@@ -23,7 +23,13 @@ The [resolver](DESIGN.md#next-hop-resolution) trusts the host to supply local id
 
 Strict mode allows sending a query before a binding exists. It prevents an unlisted answer from satisfying the lookup. An allowed cache update need not be a response to the specific request. An ARP reply carries no resolver ticket.
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.3.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.4.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+
+## Conflict detection
+
+The detector observes link-local claims before cache admission. An unlisted sender can still trigger a defense or cause loss of an address. A spoofed probe can prevent activation. Strict mode never authorizes a binding for 0.0.0.0 and suppresses replies to those probes. Permissive mode answers a probe for an active address without learning the sender. Neither policy authenticates the claimant. Protect the link and monitor repeated conflicts.
+
+One detector assumes one local MAC on a link. A host with aliases, bridges or multiple local interfaces must account for its own reflected traffic. Enforce host-wide resource limits and supply fresh random delays. Serialize link changes and stop using the address before reconfiguration. Raw packet constructors, cache calls and the resolver cannot enforce this ordering. Treat send failure, clock exhaustion and missing event delivery as reasons to keep a candidate disabled until the adapter recovers safely.
 
 ## Reporting a concern
 

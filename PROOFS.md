@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/089f3122ddf5bb21b3a8497fb4b14304f23ceb75) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/f7027fa26a824df4cea3631d7078b065e4b9126d) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -30,12 +30,23 @@ Each row below is checked under the assumptions stated here. The final column li
 | P16 | [conservation, at_most_once and drained](proofs/Resolver.antt) count both replacement and completion. For each positive ticket, reports plus final occupancy equal initial occupancy plus admissions over any finite trace. There is at most one report. A ticket accepted from an empty slot has exactly one report by the time the slot drains. | Retire the new ticket in place of the displaced ticket. |
 | P17 | [isolated and hit](proofs/Resolver.antt) require rejection with the original slot for a different key and a matching permitted lookup for any delivery. | Compare only the link, ignoring the destination IP. |
 | P18 | [spaced, rearmed and cooldown](proofs/Resolver.antt) require at least 1,000 ms since a previous transmission, record each new transmission and preserve the limiter on every other action. | Permit a send after 999 ms. |
+| P19 | [no_early_use, witnessed and step_law](proofs/Acd.antt) require three credited probe actions followed by the first announcement before a replay from phase 0 reaches a usable phase. | Enable the address in phase 4. |
+| P20 | [Law and activation_witness](proofs/Acd.antt) relate progress to elapsed waits. First use requires phase 4, a due poll, the full two seconds after the last probe and an announcement for the candidate. | Reduce that wait to 1,999 ms. |
+| P21 | [simultaneous and no_zero_learning](proofs/Acd.antt) require loss on observing a competing probe during tentative use and unchanged cache for a structurally parsed zero sender in event 7. | Send a competing probe down the ordinary receive path instead of relinquishing. |
+| P22 | [relinquish](proofs/Acd.antt) checks that the conflict handler disables an address defended less than 10,000 ms ago. | Permit another defense after 9,999 ms. |
+| P23 | [rate_limit](proofs/Acd.antt) checks rejection by the start handler with at least ten conflicts and less than 60,000 ms elapsed. | Shorten the guard by one millisecond. |
+
+The [ACD transition](src/lib.rt#L831) has a contract for the entire result. Its trace proof counts actions returned from polls and clears progress on loss or reset. The step law preserves the candidate while the phase stays nonzero. It ties progress to the previous wait, transmission and new timer origin. The concrete trace with zero jitter is still tentative at 3,999 ms and usable at 4,000 ms. P22 and P23 are local handler theorems. Successful frame transmission, event ordering at the adapter, quality of randomness, timely polls and the host's decision to bind an address remain assumptions.
 
 The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace proof permits arbitrary cache snapshots between calls. Initialize with only the neighbor key set, use one slot per key and carry it forward. A ticket counts as admitted only for a valid, non-regressing submission above the high-water mark. Conservation permits a packet to remain pending at the end of a finite trace. Timely polling, the global slot budget and actual buffer release or transmission are host obligations.
 
 [Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
+
+The [ACD peer tests](simulator/acd_peers_test.go) exchange actual worker frames. Seven scenarios cover simultaneous probes, defensive announcements at 9,999 and 10,000 ms, a wrong VID followed by a valid probe, link reset and a new address, zero-sender replies, jitter and the rate limit. The [ACD comparison](simulator/acd_test.go) checks 6,000 events per policy against an independent Go detector. It compares the entire detector, clock, cache, action and emitted frame on each step.
+
+At [test revision 9c7c06a](https://github.com/glebvmx/rattler-arp/commit/9c7c06a990376895c7c165c43b56761122a94a7a), 30-second single-worker runs completed without a reported failure. Go `FuzzACD` ran 1,040,787 executions and differential `FuzzACDWorker` ran 32,957. These observations apply to the sampled traces.
 
 The [resolver peer tests](simulator/resolver_peers_test.go) drop the first request, delay a reply, reject a substituted VLAN and an unlisted sender, revalidate at TTL, replace a pending packet, exercise a MAC change and deliver a reply after timeout. The [resolver comparison](simulator/resolver_test.go) checks 10,000 seeded events in addition to invalid slot keys, including near the maximum timestamp. Each event compares the returned slot, retired IDs, clock, action, frame bytes and cache to the independent Go implementation.
 
@@ -80,7 +91,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl` and `resolver.jsonl` with each peer input, expected action and cache snapshot, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl` and `acd.jsonl` with each peer input, expected action and cache snapshot, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

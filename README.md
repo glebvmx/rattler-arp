@@ -4,7 +4,7 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
-**v0.3.0 resolves a next hop on a cache miss.** With one persistent slot per neighbor, the resolver retains the newest packet ID, sends at most three requests per cycle and spaces them at least 1,000 ms apart. The host supplies time, Ethernet II frames (untagged or single-tag 802.1Q) and packet storage. RFC 5227 and HOP NOS Core integration remain on the [roadmap](ROADMAP.md).
+**v0.4.0 adds IPv4 address conflict detection.** A candidate stays tentative through three probes and the subsequent two-second wait. The first announcement permits use. The detector can defend an active address and relinquish it on repeated conflict. The host supplies frames, timestamps and random delays. See the [RFC 5227 profile and strict policy limits](DESIGN.md#address-conflict-detection).
 
 ## Follow one binding
 
@@ -32,7 +32,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
-go test -count=1 -run '^Test(Ethernet|Resolver)' -v ./simulator
+go test -count=1 -run '^Test(Ethernet|Resolver|ACD)' -v ./simulator
 go run ./cmd/arp-sim -seed 826 -steps 100000
 ```
 
@@ -40,11 +40,12 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.3.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.4.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
 - `step(State, &Event) -> (State, Action)` consumes the previous state. Only the host performs I/O.
 - `ethernet_step` accepts frame events 7–9. Set the local interface, VLAN, IPv4 and MAC explicitly. `frame_payload` validates the link header before returning 28 bytes or an empty vector. `encode_frame` converts an outgoing packet and VLAN into a padded 60-byte frame without FCS. See the [frame boundary](DESIGN.md#ethernet-ii-adapter) and [example trace](simulator/sample-ethernet.json).
+- [`acd_step(State, Acd, &Event)`](DESIGN.md#address-conflict-detection) returns the next cache state, detector and action. Route frame input through this transition once. Gate ordinary use of the candidate on `usable` and successful transmission of the first announcement.
 - [`resolve(State, Slot, &Event) -> (State, Resolution)`](DESIGN.md#next-hop-resolution) accepts a new ticket or polls a slot. After a reply, call `ethernet_step` and then poll the slot. Inspect both retirement fields on every call.
 - `lookup(&State, Key, u64) -> Option<u64>` checks time and policy immediately.
 

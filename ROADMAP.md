@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.3.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.4.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -21,11 +21,14 @@ The [frame adapter](DESIGN.md#ethernet-ii-adapter) verifies the supplied VID, Et
 
 The [per-neighbor resolver](DESIGN.md#next-hop-resolution) coalesces misses, retains the newest packet ID, spaces retries, times out, revalidates expired bindings and reports delivery or discard. See [RFC 1122 §2.3.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2), [P15–P18](PROOFS.md#obligations) and the [loss and delayed-reply traces](simulator/README.md#resolver).
 
-## v0.4.0–v0.5.0 — Full protocol path
+## v0.4.0 — IPv4 address conflict detection
+
+The [RFC 5227 profile](DESIGN.md#address-conflict-detection) adds explicit jitter, probing, announcements, ongoing detection, defense and relinquishment. [P19–P23](PROOFS.md#obligations) cover activation and conflict handling. [Peer traces](simulator/README.md#ipv4-address-conflict-detection) include simultaneous probes, defense intervals and link changes. Strict mode suppresses replies to zero-sender probes.
+
+## v0.5.0 — General ARP profiles and Proxy ARP
 
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |
-| v0.4.0 | Implement [RFC 5227](https://www.rfc-editor.org/rfc/rfc5227.html) probing, randomized timing supplied explicitly, announcements, ongoing detection, defense and relinquishment. Handle probes with a zero sender IP without learning that address. | Check simultaneous probes, repeated conflicts, defense intervals and link changes. Prove that a tentative address cannot become usable before required checks. |
 | v0.5.0 | Generalize [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) hardware and protocol address lengths. Add explicit profile selection and separately configured Proxy ARP. | Prove length arithmetic, reject unsupported profiles safely, retain the IPv4 specialization and demonstrate that proxy replies require a matching rule. |
 
 ## v0.6.0–v1.0.0 — Inspection, Linux and HOP NOS Core

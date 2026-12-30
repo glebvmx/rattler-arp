@@ -1,4 +1,4 @@
-# v0.3.0 design
+# v0.4.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -18,6 +18,7 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | `decode` | Byte slice | Typed packet or a structural error |
 | `lookup` | State, key, time | Live MAC or miss |
 | `step` | State and event | Next state and one action |
+| `acd_step` | State, one local address detector and event | Next state, detector and action |
 | `resolve` | State, one neighbor slot and event 10 | Next state, updated slot, action and retired packet IDs |
 
 The core owns no socket, clock, random generator, filesystem handle or global table. The simulator replays a trace through a separate executable linked to the same Rattler library. A Go model computes expectations independently. I/O framing and host behavior need their own tests.
@@ -38,7 +39,7 @@ Use the Ethernet/IPv4 specialization of [RFC 826](https://www.rfc-editor.org/rfc
 | 18 | 6 | THA | Target MAC |
 | 24 | 4 | TPA | Target IPv4 |
 
-Gratuitous messages use ordinary opcodes with equal nonzero SPA and TPA. Generate announcements as requests with a zero THA. Accept either opcode for a refresh subject to policy. The adapter decides how to address the Ethernet frame. Full conflict detection and defense are deferred to [RFC 5227 work](ROADMAP.md).
+Gratuitous messages use ordinary opcodes with equal nonzero SPA and TPA. Generate announcements as requests with a zero THA. Accept either opcode for a refresh subject to policy. The adapter decides how to address the Ethernet frame. The [conflict detector](#address-conflict-detection) provides a separate receive path for tentative and active addresses.
 
 The decoder preserves all address octets. Learning imposes additional checks. Require nonzero individual sender and local MACs, and nonzero IPv4 sender and target values below 224.0.0.0. This initial address filter does not establish subnet ownership or routability. A zero-SPA probe can decode, but cannot populate the cache in v0.2.0.
 
@@ -102,6 +103,34 @@ Use `resolve` for active resolution. Initialize one `Slot` with the **remote** c
 5. After three unanswered transmissions and one more interval, polling returns action 2 and `completed`. Discard that packet. A new submission due at this point replaces the old ticket and starts another cycle. A miss at the largest representable time ends immediately. All other replacements retain the current retry budget. Late replies can refresh the cache but cannot revive retired tickets.
 
 This policy follows [RFC 1122 §2.3.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2) on stale entries, request limiting and retaining the newest unresolved packet. The three-attempt limit is a local choice. Timers require explicit polls. Keeping the same slot and a monotone clock is essential. Direct Request and Announce events are low-level packet constructors outside this limiter.
+
+## Address conflict detection
+
+The [RFC 5227](https://www.rfc-editor.org/rfc/rfc5227.html) profile supports one local MAC and one candidate at a time per interface and VLAN. Initialize `Acd` with the link key and MAC, all other fields zero. The initial IP may be zero. `acd_step(s, q, &e)` returns `(state, (detector, action))`. Keep both returned values. Only the host opens interfaces, supplies random samples, transmits frames and enables addresses.
+
+| Event | Input and effect |
+| --- | --- |
+| Begin (11) | Select a valid local IP while idle. Supply a uniform random delay J in 0–1,000 ms as two big-endian bytes. Start phase 1. |
+| Poll (12) | Supply another two-byte sample in the same range. A due poll emits one packet. A poll before the deadline has no effect beyond advancing time. |
+| FrameReceive (7) | Supply the local identity and the complete received frame. Observe claims before normal admission. Process each frame once. |
+| Link reset (14) | Supply the current key and an empty payload. Disable use, clear progress and preserve the conflict rate limit. The host must retire stale cache entries and pending traffic on a link change. |
+
+All four events require a valid IP, the configured MAC and the same interface and VLAN. Only Begin can change IP. Invalid events return 3. Timestamps never move backwards. A due timer compares elapsed time with the stored wait, without adding a deadline to a potentially large timestamp.
+
+| Phase before a due poll | Transmission | Phase after | Next wait |
+| --- | --- | --- | --- |
+| 1, 2 | Probe (5), SPA zero, TPA candidate | 2, 3 | 1,000 + fresh J ms |
+| 3 | Third probe (5) | 4 | 2,000 ms |
+| 4 | First announcement (7), SPA and TPA candidate | 5 | 2,000 ms |
+| 5 | Second announcement (7) | 6 | None |
+
+Only phases 5 and 6 are usable. Transmit the first announcement before enabling the address. A poll in phase 6 is idle. Reset and restart after failed probe or announcement delivery. Keep the address disabled if progress is blocked. All waits are relative to the actual transition time. The caller must poll on time to meet the RFC timing ranges and process already-received conflicts before a simultaneous timer.
+
+During phases 1–4 a claim with SPA equal to the candidate or a foreign broadcast probe for it causes action 4 and a return to idle (phase 0). Ignore reflected probes from the configured MAC. Once usable, a claim from a different MAC triggers a defensive announcement (9). A second claim less than 10,000 ms later causes loss (4). Exactly 10,000 ms permits defense again. This implements the choice in §2.4(b). On loss stop using the address and notify the configuring agent. Defense does not move the regular announcement timer.
+
+The conflict count saturates at ten. From the tenth conflict, delay Begin until 60,000 ms after the last conflict or accepted Begin, whichever was later. Retain the detector across candidate changes. A new link generation needs host coordination for identity and rate limits.
+
+Observation accepts structurally valid local or broadcast frames with the matching VLAN and source MAC, even if the ARP reply target would fail ordinary admission. It can report a conflict under either policy. Only ordinary nonzero traffic in phases 5 and 6 can reach the existing Ethernet learning path. The internal dispatch code 8 stays inside the core. A probe with SPA zero never updates the cache. An active address answers a foreign probe with a unicast reply to the probing MAC and TPA zero in permissive mode. Strict mode rejects such probes since no zero-sender binding is authorized. This is a deliberate restriction relative to §2.5. The ordinary cache path still requires room and a nonzero dynamic TTL when learning a new sender.
 
 ## HOP NOS Core boundary
 

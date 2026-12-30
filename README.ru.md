@@ -4,7 +4,7 @@
 
 Детерминированная библиотека Ethernet/IPv4 ARP. [Ядро Rattler](src/lib.rt) обрабатывает 28 байт ARP, ведёт кеш по интерфейсам и VLAN, ищет соседей и формирует пакеты. Контракты проверяет [AnTT](PROOFS.md). Независимая модель на Go сверяет поведение исполняемого файла на последовательностях событий.
 
-**В v0.3.0 ядро запрашивает MAC следующего узла при промахе кеша.** Для каждого соседа оно хранит ID последнего ожидающего пакета и за один цикл выдаёт до трёх запросов с интервалом от 1 000 мс. Адаптер передаёт время и кадры Ethernet II без тега или с одним тегом 802.1Q, хранит пакеты и выполняет отправку. Защита адресов по RFC 5227 и интеграция с HOP NOS Core остаются в [дорожной карте](ROADMAP.md).
+**В v0.4.0 ядро обнаруживает конфликты IPv4-адресов.** Новый адрес проходит три пробы и двухсекундное ожидание. Использование разрешено после отправки первого объявления. Ядро может защитить действующий адрес и отказаться от него при повторном конфликте. Время, случайные задержки и кадры передаёт адаптер. См. [профиль RFC 5227 и ограничения строгой политики](DESIGN.md#address-conflict-detection).
 
 ## Пример
 
@@ -30,7 +30,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
-go test -count=1 -run '^Test(Ethernet|Resolver)' -v ./simulator
+go test -count=1 -run '^Test(Ethernet|Resolver|ACD)' -v ./simulator
 go run ./cmd/arp-sim -seed 826 -steps 100000
 ```
 
@@ -38,11 +38,12 @@ go run ./cmd/arp-sim -seed 826 -steps 100000
 
 ## API
 
-Подключите модуль Bazel `rattler_arp` версии `0.3.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
+Подключите модуль Bazel `rattler_arp` версии `0.4.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
 
 - `decode` и `encode` работают с 28 байтами по [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html). Допустимость обучения проверяется отдельно.
 - `step(State, &Event) -> (State, Action)` возвращает новое состояние и действие. Ввод-вывод выполняет адаптер.
 - `ethernet_step` принимает события 7–9 с локальными интерфейсом, VLAN, IPv4 и MAC. `frame_payload` проверяет заголовок и возвращает 28 байт ARP либо пустой вектор. `encode_frame` формирует кадр длиной 60 байт без FCS. См. [правила обработки кадров](DESIGN.md#ethernet-ii-adapter) и [пример](simulator/sample-ethernet.json).
+- [`acd_step(State, Acd, &Event)`](DESIGN.md#address-conflict-detection) возвращает новое состояние кеша, состояние проверки адреса и действие. Передавайте входящий кадр один раз через этот переход. Перед использованием адреса проверьте `usable` и успешную отправку первого объявления.
 - [`resolve(State, Slot, &Event) -> (State, Resolution)`](DESIGN.md#next-hop-resolution) принимает растущий ID пакета. Ноль означает проверку состояния. После приёма ответа через `ethernet_step` вызовите `resolve` с ID 0. Проверяйте оба поля результата. `replaced` указывает на вытесненный пакет, `completed` — на пакет для отправки или удаления по тайм-ауту.
 - `lookup(&State, Key, u64) -> Option<u64>` проверяет время и политику при обращении.
 
