@@ -46,7 +46,7 @@ go run ./cmd/arp-sim -seed 826 -steps 100000
 
 ## API
 
-Подключите модуль Bazel `rattler_arp` версии `0.7.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
+Подключите модуль Bazel `rattler_arp` версии `0.8.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
 
 - `decode` и `encode` работают с 28 байтами по [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html). Допустимость обучения проверяется отдельно.
 - `decode_profile` и `encode_profile` обрабатывают запрос и ответ с четырьмя адресами в виде массивов байтов. При длинах адресов 2 и 3 пакет занимает ровно 18 байт.

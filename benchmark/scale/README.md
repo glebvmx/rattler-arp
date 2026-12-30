@@ -2,7 +2,9 @@
 
 [Results](scale.md) · [135 trials](scale.tsv) · [Checksums](../results.sha256)
 
-The retained run used Linux amd64, AMD Ryzen 9 5900X, logical CPU 12, Go 1.27.5, [this driver revision](https://github.com/glebvmx/rattler-arp/commit/7faadbd4bf004d93915e80f85a037de837cf8480) and the [pinned worker](../../ci/stand/proofs.sha256). At 4,096 rows the index reduced hit p99 from 1,834 to 161 ns. Concentrating keys in a single list raised its hit p99 to 4,057 ns. Indexed replacement p50 was 25,067 ns versus 5,801 ns for the vector. Estimated resident memory rose from 267 to 567 KiB per table pair. The Go map had the lowest hit p99 at this size, 71 ns.
+The retained run used Linux amd64, AMD Ryzen 9 5900X, logical CPU 12, Go 1.27.5, [this driver revision](https://github.com/glebvmx/rattler-arp/commit/7faadbd4bf004d93915e80f85a037de837cf8480) and the [pinned worker](../../ci/stand/proofs.sha256) with SHA-256 `acae792e734d092d89247baa5c3bb1001a9afc6a9bb1c1a4173e28d524be2092`.
+
+At 4,096 rows the index reduced hit p99 from 1,834 to 161 ns. Concentrating keys in a single list raised its hit p99 to 4,057 ns. Indexed replacement p50 was 25,067 ns versus 5,801 ns for the vector. Estimated resident memory rose from 267 to 567 KiB per table pair. The Go map had the lowest hit p99 at this size, 71 ns.
 
 The [driver](main.go) runs the original vector and indexed Rattler cache in the same [worker](../../wire/src/main.rt), then compares them with the [Go map](../../oracle/state.go). Each size uses three measured rounds with rotating engine order. Each engine starts in a new process for each size and round. Process start, IPC and table construction are outside the timed loops.
 

@@ -48,7 +48,7 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.7.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.8.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
 - `decode_profile` and `encode_profile` handle Request and Reply with four opaque addresses. For example, lengths 2 and 3 require exactly 18 bytes.

@@ -61,7 +61,7 @@ changes, update its SHA-256 pin in the workflow after formatting and review.
    also stops at the 1,000-result API limit. Reconcile any interruption with
    the run and reservation before taking further action.
 5. Record the exact source SHA, workflow run, artifact URL and the SHA-256
-   printed for `rattler-arp-0.7.0.tar.gz`. The package job also exposes the
+   printed for `rattler-arp-0.8.0.tar.gz`. The package job also exposes the
    digest, filename and commit in the `Source archive SHA-256` check annotation.
    Download the single `rattler-arp-v0.8.0` artifact and verify the inner
    tarball against that pin.
