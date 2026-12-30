@@ -58,7 +58,7 @@ Each row below is checked under the assumptions stated here. The final column li
 | P44 | [admitted_replay](proofs/Indexed.antt#L127) preserves cache length ≤ capacity ≤ 4,096 and trusted length ≤ 4,096 after construction succeeds. | Reject capacity 4,096. |
 | P45 | [bank_size](proofs/Indexed.antt#L156) and [storage](proofs/Indexed.antt#L160) give one index row per original row and at most 16,384 logical rows at successful construction. | Copy one outer list twice and omit another. |
 | P46 | [wrong_vrf and wrong_link](proofs/Core.antt#L8) leave the selected state, endpoint, slot and clock unchanged on a scope mismatch. | Invert the VRF check. |
-| P47 | [old_generation, old_revision and exact_data](proofs/Core.antt#L21) reject old stamps and require the active stamp for accepted data events. | Admit earlier revisions. |
+| P47 | [old_generation, old_revision and exact_data](proofs/Core.antt#L21) reject old stamps and require the active stamp for accepted data events. A delayed fence here carries an old generation or revision. A late clock reading alone falls under P49. | Admit earlier revisions. |
 | P48 | [no_replay and replaced_policy](proofs/Core.antt#L36) reject replayed updates. A newer in-scope configuration clears the cache, requests a drain and installs only the new policy if valid. | Admit a repeated revision. |
 | P49 | [fence and closed](proofs/Core.antt#L54) retire the endpoint and clear both tables on a current fence without regressing time. An inactive port rejects every non-bind. | Leave the endpoint active. |
 | P50 | [cancel](proofs/Core.antt#L68) clears one pending slot, reports the ticket once and preserves the high-water mark and retry eligibility. | Forget that a request was sent. |
@@ -89,7 +89,7 @@ The [shadow comparison suite](simulator/core_test.go) checked 20,480 events with
 
 Two 30-second [fuzz runs](https://github.com/glebvmx/rattler-arp/commit/f26b503f276e68a2f9a1f5665ec2e69e6c9d3852) completed without a mismatch. FuzzCoreWorker ran 41,532 inputs and FuzzCoreStep ran 1,523,490. These checks used synthetic inputs.
 
-The [LAN renewal trace](CORE.md#lan-renewal-trace) reproduced six events on isolated Linux. The shadow worker agreed with Go and both reference frames matched the kernel. Flipping a padding byte in the expected reply produced exactly one difference at event 6. This test checks a reconstruction. Core owner approval remains an external acceptance step.
+The [LAN renewal trace](CORE.md#lan-renewal-trace) reproduced six events on isolated Linux. The shadow worker agreed with Go and both reference frames matched the kernel. Flipping a padding byte in the expected reply produced exactly one difference at event 6. The test accepts a queued retransmission only if it matches the original Linux request byte for byte. The replay covers the first request and the reply. This test checks a reconstruction. Core owner approval remains an external acceptance step.
 
 The [indexed differential tests](simulator/indexed_test.go) compared 20,000 events with the Go oracle and checked byte-for-byte transcript equality against the original worker mode. Tests also sampled a full 4,096-row trusted list and rejected over-limit headers. Four [peer exchanges](simulator/indexed_peers_test.go) covered policy, collisions, table pressure, a MAC change and recovery at exact expiry. In a separate trial, tightening the storage bound to 16,383 left a proof obligation unsolved.
 

@@ -3,6 +3,7 @@
 package linuxarp
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -41,17 +42,28 @@ func TestLinuxCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer syscall.Close(fd)
-	receive := func() []byte {
+	receive := func(op uint8, retry []byte) []byte {
 		t.Helper()
 		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
 			frame, err := receiveFrame(fd, index)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if frame != nil {
-				return frame
+			if frame == nil {
+				time.Sleep(2 * time.Millisecond)
+				continue
 			}
-			time.Sleep(2 * time.Millisecond)
+			// If the test process was delayed, an exact retransmission
+			// can precede the reply. Never ignore a different frame.
+			if bytes.Equal(frame, retry) {
+				t.Log("skipped duplicate Linux request")
+				continue
+			}
+			p, err := oracle.DecodeFrame(frame, 0x020000000002, 100)
+			if err != nil || p.Op != op || p.SHA != 0x020000000001 || p.SPA != 0xc0000201 || p.TPA != 0xc0000202 {
+				t.Fatalf("unexpected Linux frame for op %d: %+v, %v", op, p, err)
+			}
+			return frame
 		}
 		t.Fatal("timed out waiting for Linux ARP")
 		return nil
@@ -75,7 +87,7 @@ func TestLinuxCore(t *testing.T) {
 	}
 	// A single UDP byte triggers the kernel lookup without running DHCP.
 	run("bash", "--noprofile", "--norc", "-c", "printf x >/dev/udp/192.0.2.2/9")
-	request := receive()
+	request := receive(1, nil)
 	if entry := neighbor(); !strings.Contains(entry, "INCOMPLETE") {
 		t.Fatalf("missing unresolved neighbor %q", entry)
 	}
@@ -93,7 +105,7 @@ func TestLinuxCore(t *testing.T) {
 	}
 	query := send("ffffffffffff0200000000028100006408060001080006040001" +
 		"020000000002c0000202000000000000c0000201")
-	answer := receive()
+	answer := receive(2, request)
 
 	const mac = 0x020000000001
 	local := oracle.Key{Interface: 777, VLAN: 100, IP: 0xc0000201}
