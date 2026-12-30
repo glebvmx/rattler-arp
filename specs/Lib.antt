@@ -610,3 +610,84 @@ session_step s q n e = let ok = bind_ok s e in let r = ethernet_step s e in
     (cond (eqb e.kind 17 && eqb n q.generation)
         (retire s e.now, (record q { active = false }, signal 0))
     (cond (session_scope q n e) (r.0, (q, r.1)) (s, (q, signal 3))))
+
+abbrev pub digit : Key → Bool → ℕ
+digit k upper = cond upper (((k.ip / 4) % 4 + k.vlan % 4) % 4)
+                          ((k.ip % 4 + k.iface % 4) % 4)
+
+abbrev pub lane : List Entry → Bool → ℕ → List Entry
+lane [] u i = []
+lane (x ∷ xs) u i = cond (eqb (digit x.key u) i) [ x ] [] ++ lane xs u i
+
+pub record Quad : Type 0 where
+  pub a : List Entry
+  pub b : List Entry
+  pub c : List Entry
+  pub d : List Entry
+
+abbrev pub split_rows : List Entry → Bool → Quad
+split_rows xs u = record { a = lane xs u 0; b = lane xs u 1; c = lane xs u 2; d = lane xs u 3 }
+
+pub record Bank : Type 0 where
+  pub a : Quad
+  pub b : Quad
+  pub c : Quad
+  pub d : Quad
+
+abbrev pub bank : List Entry → Bank
+bank xs = let p = split_rows xs true in record {
+    a = split_rows p.a false; b = split_rows p.b false;
+    c = split_rows p.c false; d = split_rows p.d false }
+
+abbrev pub leaf : Quad → Key → Option Entry
+leaf q k = let i = digit k false in
+    cond (eqb i 0) (find q.a k) (cond (eqb i 1) (find q.b k)
+        (cond (eqb i 2) (find q.c k) (find q.d k)))
+
+abbrev pub bank_find : Bank → Key → Option Entry
+bank_find b k = let i = digit k true in
+    cond (eqb i 0) (leaf b.a k) (cond (eqb i 1) (leaf b.b k)
+        (cond (eqb i 2) (leaf b.c k) (leaf b.d k)))
+
+pub record Indexed : Type 0 where
+  pub state : State
+  pub cache : Bank
+  pub trusted : Bank
+
+abbrev pub build_index : State → Indexed
+build_index s = record { state = s; cache = bank s.cache; trusted = bank s.trusted }
+
+abbrev pub bounded : State → Bool
+bounded s = leb s.capacity 4096 && leb (length s.cache) s.capacity && leb (length s.trusted) 4096
+
+abbrev pub index : State → Option Indexed
+index s = cond (bounded s) (Some (build_index s)) None
+
+abbrev pub indexed_allowed : Indexed → Key → ℕ → Bool
+indexed_allowed q k m = not q.state.strict ||
+    elim (bank_find q.trusted k) [ None ↦ false | Some x ↦ eqb x.mac m ]
+
+abbrev pub indexed_visible : Indexed → Key → ℕ → Option Entry → Option ℕ
+indexed_visible q k t None = None
+indexed_visible q k t (Some v) =
+    cond (live v t q.state.ttl && indexed_allowed q k v.mac) (Some v.mac) None
+
+abbrev pub indexed_lookup : Indexed → Key → ℕ → Option ℕ
+indexed_lookup q k t = cond (ltb t q.state.now || not (valid k)) None
+    (indexed_visible q k t (bank_find q.cache k))
+
+abbrev pub indexed_query : Indexed → Key → Action
+indexed_query q k = cond (valid k)
+    (elim (indexed_lookup q k q.state.now) [
+        None ↦ signal 2 | Some m ↦ record { kind = 1; mac = m; packet = None } ])
+    (signal 3)
+
+abbrev pub dispatch : State → Event → State × Action
+dispatch s e = cond (leb 7 e.kind && leb e.kind 9) (ethernet_step s e) (step s e)
+
+abbrev pub indexed_step : Indexed → Event → Indexed × Action
+indexed_step q e = let r = dispatch q.state e in
+    let at_time = record q { state = record q.state { now = e.now } } in
+    cond (eqb e.kind 1)
+        (cond (ltb e.now q.state.now) (q, signal 3) (at_time, indexed_query at_time e.key))
+        (record q { state = r.0; cache = bank r.0.cache }, r.1)

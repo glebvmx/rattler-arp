@@ -1222,3 +1222,167 @@ pub fn session_step(s: State, mut q: Session, generation: u64, e: &Event) -> (St
     let (state, a) = ethernet_step(s, e);
     (state, (q, a))
 }
+
+/// Two base-four digits route a read to one of sixteen ordered lists.
+fn digit(k: Key, upper: bool) -> u32
+    ensures { result ≡ specs.digit k upper }
+{
+    if upper { (k.ip / 4 % 4 + k.vlan as u32 % 4) % 4 }
+    else { (k.ip % 4 + k.iface % 4) % 4 }
+}
+
+#[derive(Drop)]
+struct Quad {
+    a: Vec<Entry>,
+    b: Vec<Entry>,
+    c: Vec<Entry>,
+    d: Vec<Entry>,
+}
+
+impl Model for Quad {
+    ghost Value = { specs.Quad };
+    ghost Quad = { λ a b c d. record { a = a; b = b; c = c; d = d } };
+}
+
+fn split_rows(rows: &[Entry], upper: bool) -> Quad
+    ensures { result ≡ specs.split_rows rows.now upper }
+{
+    let mut a = Vec::new();
+    let mut b = Vec::new();
+    let mut c = Vec::new();
+    let mut d = Vec::new();
+    for row in rows {
+        let i = digit(row.key, upper);
+        if i == 0 { a.push(*row); }
+        else if i == 1 { b.push(*row); }
+        else if i == 2 { c.push(*row); }
+        else { d.push(*row); }
+    }
+    Quad { a, b, c, d }
+}
+
+#[derive(Drop)]
+struct Bank {
+    a: Quad,
+    b: Quad,
+    c: Quad,
+    d: Quad,
+}
+
+impl Model for Bank {
+    ghost Value = { specs.Bank };
+    ghost Bank = { λ a b c d. record { a = a; b = b; c = c; d = d } };
+}
+
+fn bank(rows: &[Entry]) -> Bank
+    ensures { result ≡ specs.bank rows.now }
+{
+    let parts = split_rows(rows, true);
+    Bank {
+        a: split_rows(&parts.a, false),
+        b: split_rows(&parts.b, false),
+        c: split_rows(&parts.c, false),
+        d: split_rows(&parts.d, false),
+    }
+}
+
+fn leaf(q: &Quad, k: Key) -> Option<Entry>
+    ensures { result ≡ specs.leaf q.now k }
+{
+    let i = digit(k, false);
+    if i == 0 { return find(&q.a, k); }
+    if i == 1 { return find(&q.b, k); }
+    if i == 2 { return find(&q.c, k); }
+    find(&q.d, k)
+}
+
+fn bank_find(b: &Bank, k: Key) -> Option<Entry>
+    ensures { result ≡ specs.bank_find b.now k }
+{
+    let i = digit(k, true);
+    if i == 0 { return leaf(&b.a, k); }
+    if i == 1 { return leaf(&b.b, k); }
+    if i == 2 { return leaf(&b.c, k); }
+    leaf(&b.d, k)
+}
+
+/// Own the canonical rows. The two projections are never caller-supplied.
+#[derive(Drop)]
+pub struct Indexed {
+    state: State,
+    cache: Bank,
+    trusted: Bank,
+}
+
+impl Model for Indexed {
+    ghost Value = { specs.Indexed };
+    ghost Indexed = { λ state cache trusted. record { state = state; cache = cache; trusted = trusted } };
+}
+
+pub fn index(s: State) -> Option<Indexed>
+    ensures { result ≡ specs.index s }
+{
+    if s.capacity > 4096 || s.cache.len() > s.capacity as usize || s.trusted.len() > 4096 {
+        return None;
+    }
+    let cache = bank(&s.cache);
+    let trusted = bank(&s.trusted);
+    Some(Indexed { state: s, cache, trusted })
+}
+
+pub fn indexed_view(q: &Indexed) -> &State
+    ensures { result.now ≡ q.now.state }
+{
+    &q.state
+}
+
+fn indexed_allowed(q: &Indexed, k: Key, mac: u64) -> bool
+    ensures { result ≡ specs.indexed_allowed q.now k mac }
+{
+    if !q.state.strict { return true; }
+    match bank_find(&q.trusted, k) {
+        None => false,
+        Some(v) => v.mac == mac,
+    }
+}
+
+pub fn indexed_lookup(q: &Indexed, k: Key, now: u64) -> Option<u64>
+    ensures { result ≡ specs.indexed_lookup q.now k now }
+{
+    if now < q.state.now || !valid_key(k) { return None; }
+    match bank_find(&q.cache, k) {
+        None => None,
+        Some(v) => {
+            if live(v, now, q.state.ttl) && indexed_allowed(q, k, v.mac) { Some(v.mac) } else { None }
+        }
+    }
+}
+
+fn indexed_query(q: &Indexed, k: Key) -> Action
+    ensures { result ≡ specs.indexed_query q.now k }
+{
+    if !valid_key(k) { return signal(3); }
+    match indexed_lookup(q, k, q.state.now) {
+        None => signal(2),
+        Some(mac) => Action { kind: 1, mac, packet: None },
+    }
+}
+
+/// Accelerate reads and preserve the exact reference write and eviction order.
+pub fn indexed_step(mut q: Indexed, e: &Event) -> (Indexed, Action)
+    ensures { result ≡ specs.indexed_step q e.now }
+{
+    if e.kind == 1 {
+        if e.now < q.state.now { return (q, signal(3)); }
+        q.state.now = e.now;
+        let a = indexed_query(&q, e.key);
+        return (q, a);
+    }
+    let (state, a) = if e.kind >= 7 && e.kind <= 9 {
+        ethernet_step(q.state, e)
+    } else {
+        step(q.state, e)
+    };
+    let cache = bank(&state.cache);
+    (Indexed { state, cache, trusted: q.trusted }, a)
+}

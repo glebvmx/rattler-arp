@@ -162,6 +162,38 @@ fn snapshot(s: State, q: Inspector, now: u64, b: &[u8], i: &mut usize)
     publish(s, q, now, version, rows)
 }
 
+fn read_event(b: &[u8], i: &mut usize) -> Event {
+    let kind = number(b, i, 1) as u8;
+    let now = number(b, i, 8);
+    let key = key(b, i);
+    let mac = number(b, i, 8);
+    let n = number(b, i, 4) as usize;
+    assert!(n <= 65535 && *i + n <= b.len());
+    let payload = b[*i..*i+n].to_vec();
+    *i += n;
+    Event { kind, now, key, mac, payload }
+}
+
+fn replay_indexed(s: State, b: &[u8], mut i: usize) {
+    let mut q = arp::index(s).unwrap();
+    let mut out = Vec::new();
+    let mut events = 0usize;
+    while i < b.len() {
+        events += 1;
+        assert!(events <= 100000);
+        let event = read_event(b, &mut i);
+        let frame = if event.kind >= 7 && event.kind <= 9 { Some(event.key.vlan) } else { None };
+        let (next, action) = arp::indexed_step(q, &event);
+        q = next;
+        report(arp::indexed_view(&q), action, frame, &mut out);
+        if out.len() >= 65536 {
+            io::stdout().write_all(&out).unwrap();
+            out.clear();
+        }
+    }
+    io::stdout().write_all(&out).unwrap();
+}
+
 fn replay(mode: &str) {
     let b = input_bytes();
     let mut i = 0;
@@ -169,7 +201,7 @@ fn replay(mode: &str) {
     let capacity = number(&b, &mut i, 4) as u32;
     let strict = number(&b, &mut i, 1);
     let count = number(&b, &mut i, 4);
-    assert!(capacity <= 4096 && count <= 4096 && strict <= 1);
+    if capacity > 4096 || count > 4096 || strict > 1 { std::process::exit(2); }
     let mut trusted = Vec::new();
     for _ in 0..count {
         let k = key(&b, &mut i);
@@ -194,6 +226,7 @@ fn replay(mode: &str) {
     let mut session = Session { generation: 0, active: false,
         local: Key { iface: 0, vlan: 0, ip: 0 }, mac: 0 };
     let mut s = State { now: 0, ttl, capacity, strict: strict != 0, cache: Vec::new(), trusted };
+    if mode == "--indexed" { return replay_indexed(s, &b, i); }
     let mut out = Vec::new();
     let mut events = 0usize;
     while i < b.len() {
@@ -212,15 +245,10 @@ fn replay(mode: &str) {
             };
             Some((vrf, rule))
         } else { None };
-        let kind = number(&b, &mut i, 1) as u8;
-        let now = number(&b, &mut i, 8);
-        let k = key(&b, &mut i);
-        let mac = number(&b, &mut i, 8);
-        let n = number(&b, &mut i, 4) as usize;
-        assert!(n <= 65535 && i + n <= b.len());
-        let payload = b[i..i+n].to_vec();
-        i += n;
-        let event = Event { kind, now, key: k, mac, payload };
+        let event = read_event(&b, &mut i);
+        let kind = event.kind;
+        let now = event.now;
+        let k = event.key;
         let mut frame = if kind >= 7 && kind <= 9 { Some(k.vlan) } else { None };
         let mut replaced = 0u64;
         let mut completed = 0u64;
@@ -264,7 +292,7 @@ fn replay(mode: &str) {
             _ if inspector.is_some() => {
                 let q = inspector.take().unwrap();
                 let (state, (r, a)) = if kind == 15 {
-                    assert!(k.iface == 0 && k.vlan == 0 && k.ip == 0 && mac == 0 && n == 0);
+                    assert!(k.iface == 0 && k.vlan == 0 && k.ip == 0 && event.mac == 0 && event.payload.is_empty());
                     snapshot(s, q, now, &b, &mut i)
                 } else {
                     inspect(s, q, &event)
@@ -354,5 +382,110 @@ fn main() {
     else if args.len() == 2 && args[1] == "--profile" { profiles(); }
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
+    else if args.len() == 2 && args[1] == "--scale" { scale(); }
+    else if args.len() == 2 && args[1] == "--indexed" { replay("--indexed"); }
     else { std::process::exit(2); }
+}
+
+// Local Linux benchmark. The Go driver starts a fresh process per engine
+// and size. All measurements exclude process launch and communication.
+fn scale_rss() -> u64 {
+    let data = std::fs::read_to_string("/proc/self/status").unwrap();
+    for line in data.lines() {
+        if line.starts_with("VmRSS:") {
+            return line.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap();
+        }
+    }
+    panic!("missing VmRSS")
+}
+
+fn scale_key(i: u32, collision: bool) -> Key {
+    let stride = if collision { 16 } else { 1 };
+    Key { iface: 1, vlan: 10, ip: 0xc0000001 + i * stride }
+}
+
+fn scale_state(n: u32, mode: u8) -> State {
+    let mut s = State { now: 0, ttl: 100, capacity: n, strict: mode == 2,
+        cache: Vec::new(), trusted: Vec::new() };
+    for i in 0..n {
+        let x = Entry { key: scale_key(i, mode == 3), mac: 0x020000000001 + i as u64,
+            at: 0, fixed: false };
+        s.cache.push(x);
+        s.trusted.push(x);
+    }
+    s
+}
+
+fn scale() {
+    let b = input_bytes();
+    assert!(b.len() == 2 && b[0] <= 1 && b[1] <= 2);
+    let indexed = b[0] == 1;
+    let n = [16u32, 256, 4096][b[1] as usize];
+    let before = scale_rss();
+    if indexed {
+        let mut copies = Vec::new();
+        for _ in 0..131072 / n {
+            copies.push(arp::index(scale_state(n, 2)).unwrap());
+        }
+        let after = scale_rss();
+        black_box(&copies);
+        println!("{before} {after}");
+    } else {
+        let mut copies = Vec::new();
+        for _ in 0..131072 / n { copies.push(scale_state(n, 2)); }
+        let after = scale_rss();
+        black_box(&copies);
+        println!("{before} {after}");
+    }
+
+    // Keep the order, counts and inputs in sync with benchmark/scale.
+    for mode in 0u8..5 {
+        let mut s = Some(scale_state(n, mode));
+        let mut q = if indexed { Some(arp::index(s.take().unwrap()).unwrap()) } else { None };
+        let mut samples = Vec::new();
+        let mut checksum = 0u64;
+        for &timed in &[true, false] {
+            let loops = if mode == 4 { 512u32 } else if timed { 8192 } else { 32768 };
+            let batch = Instant::now();
+            for i in 0..loops {
+                let pos = (i * 251 + 17) % n;
+                let k = scale_key(if mode == 1 { pos + n } else { pos }, mode == 3);
+                let e = Event { kind: 2, now: 1, key: k,
+                    mac: 0x040000000001 + i as u64, payload: Vec::new() };
+                let start = if timed { Instant::now() } else { batch };
+                let value = if mode == 4 {
+                    let kind = if indexed {
+                        let (next, a) = arp::indexed_step(q.take().unwrap(), &e);
+                        q = Some(next);
+                        a.kind
+                    } else {
+                        let (next, a) = arp::step(s.take().unwrap(), &e);
+                        s = Some(next);
+                        a.kind
+                    };
+                    1 + kind as u64
+                } else if indexed {
+                    arp::indexed_lookup(q.as_ref().unwrap(), black_box(k), 1).unwrap_or(0)
+                } else {
+                    arp::lookup(s.as_ref().unwrap(), black_box(k), 1).unwrap_or(0)
+                };
+                if timed { samples.push(start.elapsed().as_nanos() as u64); }
+                checksum += black_box(value);
+            }
+            if !timed {
+                let ns = batch.elapsed().as_nanos();
+                samples.sort_unstable();
+                let count = samples.len();
+                let p50 = samples[(50 * count - 1) / 100];
+                let p99 = samples[(99 * count - 1) / 100];
+                println!("{mode} {count} {p50} {p99} {loops} {ns} {checksum}");
+            }
+        }
+        if mode == 4 {
+            let k = scale_key((511 * 251 + 17) % n, false);
+            let value = if indexed { arp::indexed_lookup(q.as_ref().unwrap(), k, 1) }
+                else { arp::lookup(s.as_ref().unwrap(), k, 1) };
+            assert!(value == Some(0x040000000001 + 511));
+        }
+    }
 }
