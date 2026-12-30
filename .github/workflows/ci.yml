@@ -1,0 +1,151 @@
+name: CI
+run-name: ${{ inputs.package && format('Package v0.1.0 draft {0}', inputs.draft_id) || format('CI {0} {1}', github.event_name, github.ref_name) }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      stand_once:
+        description: Check the stand status immediately without polling
+        type: boolean
+        default: false
+      draft_id:
+        description: Numeric ID of the empty v0.1.0 draft (required for packaging)
+        type: string
+        default: ''
+      package:
+        description: Create the reserved v0.1.0 source archive once
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  GOTOOLCHAIN: local
+  READER_SHA256: d88beaf0245dec2c3cbb356937f5f757d9e83f385efefe6ff36134e4e5bc1b9d
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the project and an eligible branch
+        if: >-
+          github.repository != 'glebvmx/rattler-arp' ||
+          github.repository_id != '1518105020' ||
+          (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Check revision, documentation and formatting
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          for path in README.md README.ru.md PROOFS.md LICENSE SECURITY.md ROADMAP.md DESIGN.md; do
+            if [[ ! -f "$path" || ! -s "$path" || -L "$path" ]]; then
+              echo "::error file=$path::Missing or empty document"
+              exit 1
+            fi
+          done
+          unformatted="$(gofmt -l .)"
+          if [[ -n "$unformatted" ]]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - run: sha256sum --strict -c benchmark/results.sha256
+
+  stand:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ci/status/main.go
+            /ci/stand/proofs.sha256
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Isolate and verify the stand reader
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          for path in ci ci/status ci/stand ci/status/main.go ci/stand/proofs.sha256; do
+            test ! -L "$path"
+          done
+          test -s ci/stand/proofs.sha256
+          cp ci/status/main.go ci/stand/proofs.sha256 "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          echo "$READER_SHA256  main.go" | sha256sum --strict --check -
+          GO111MODULE=off GOWORK=off CGO_ENABLED=0 go build -trimpath -o verify-stand main.go
+      - name: Require the owner's stand result on the candidate
+        working-directory: ${{ runner.temp }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ONCE: ${{ inputs.stand_once || false }}
+        run: ./verify-stand -once="$ONCE"
+
+  package:
+    needs: [checks, stand]
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.package && github.actor == 'glebvmx' && github.actor_id == '40228716' &&
+      github.triggering_actor == 'glebvmx' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    permissions:
+      # Drafts are visible only to callers with push access. The reader issues GETs only.
+      contents: write
+      actions: read
+    concurrency:
+      group: rattler-arp-v0.1.0
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Isolate and verify the reservation reader
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          cp ci/status/main.go "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          echo "$READER_SHA256  main.go" | sha256sum --strict --check -
+          GO111MODULE=off GOWORK=off CGO_ENABLED=0 go build -trimpath -o verify-release main.go
+      - name: Verify the empty draft, absent tag and unique dispatch
+        working-directory: ${{ runner.temp }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+        run: ./verify-release -reservation
+      - name: Create and pin the source archive
+        run: go run ./ci/package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rattler-arp-v0.1.0
+          path: rattler-arp-0.1.0.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: false
+          retention-days: 90

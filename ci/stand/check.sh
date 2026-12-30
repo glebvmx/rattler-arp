@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Run at the root of an independently reviewed checkout, without credentials.
+set -euo pipefail
+export GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local
+: "${RATTLE_ROOT:?absolute path to the pinned rattle/ tree}"
+: "${BAZEL_ROOT:?private Bazel output root}"
+: "${BAZEL_CACHE:?offline repository cache}"
+: "${LOG_DIR:?new evidence directory outside the checkout}"
+for path in "$RATTLE_ROOT" "$BAZEL_ROOT" "$BAZEL_CACHE" "$LOG_DIR"; do
+    [[ "$path" == /* ]] || { echo 'Use absolute paths' >&2; exit 2; }
+done
+mkdir -m 700 "$LOG_DIR"
+check_pins() {
+    local manifest="$PWD/ci/stand/compiler.sha256"
+    (cd "$RATTLE_ROOT/.." && sha256sum --strict -c "$manifest")
+    echo "7f775b54bbec487efaf0f49ccda1d2ed02cd34f582edfdd6aeeec76e39ef585c  $(command -v bazel)" | sha256sum --strict -c -
+    test "$(go env GOVERSION)" = go1.27.5
+}
+check_pins
+if [[ -n ${EXPECTED_SHA:-} ]]; then
+    [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+    test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+    test -z "$(git status --porcelain)"
+fi
+
+build() {
+    bazel --ignore_all_rc_files --output_user_root="$BAZEL_ROOT" \
+        --host_jvm_args=-XX:ActiveProcessorCount=8 build \
+        --override_module="rattle=$RATTLE_ROOT" --repository_cache="$BAZEL_CACHE" \
+        --repository_disable_download --jobs=2 --color=no --curses=no \
+        --define checked=off --lockfile_mode=error "$@"
+}
+
+# The attestation path must only consume the retained outputs. For a first
+# verification on an independent machine, explicitly set FRESH_CHECK=1.
+opts=(--check_up_to_date)
+if [[ ${FRESH_CHECK:-0} == 1 ]]; then opts=(); fi
+build "${opts[@]}" //:proofs //wire:worker >"$LOG_DIR/build.log" 2>&1 || {
+    tail -40 "$LOG_DIR/build.log" >&2
+    exit 1
+}
+cmp "$RATTLE_ROOT/build/rattle" bazel-bin/external/rattle+/rattle
+check_proofs() {
+    sha256sum --strict -c ci/stand/proofs.sha256
+    cmp bazel-bin/wire/worker bazel-bin/wire/worker.verdict
+    test ! -s bazel-bin/wire/worker.verdict.axioms
+    for artifact in bazel-bin/arp.{contracts,theorem,typing} bazel-bin/wire/worker{,.theorem,.verdict}; do
+        test -s "$artifact"
+    done
+}
+check_proofs
+source ci/stand/negative.sh
+check_proofs
+
+sha256sum --strict -c --quiet benchmark/results.sha256
+export ARP_WORKER="$PWD/bazel-bin/wire/worker"
+go vet ./...
+go test -count=1 -v ./... >"$LOG_DIR/tests.log" 2>&1 || {
+    tail -60 "$LOG_DIR/tests.log" >&2
+    exit 1
+}
+if grep -q -- '--- SKIP:' "$LOG_DIR/tests.log"; then exit 1; fi
+go run ./cmd/arp-sim -trace simulator/sample.json
+for seed in 1 826; do
+    go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
+done
+check_pins
+check_proofs
+if [[ -n ${EXPECTED_SHA:-} ]]; then
+    test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+    test -z "$(git status --porcelain)"
+    echo "Verified $EXPECTED_SHA proofs=$(sha256sum ci/stand/proofs.sha256 | cut -d' ' -f1)"
+fi

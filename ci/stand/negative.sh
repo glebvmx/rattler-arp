@@ -1,0 +1,35 @@
+# Sourced by check.sh after the positive proof build. Mutate only a temporary
+# Bazel package. The reviewed source and the worker remain untouched.
+negative_controls() (
+    set -euo pipefail
+    local package
+    package=$(mktemp -d arp_mutation_XXXXXXXX)
+    trap 'rm -rf -- "$package"' EXIT
+    cp -r src specs proofs BUILD.bazel "$package"
+    reject() {
+        local name=$1 func=$2 edit=$3 log="$LOG_DIR/$1.log" goal=returns
+        if [[ "$name" = P02 ]]; then goal='in_bounds-b,.*28 <'; fi
+        sed "$edit" src/lib.rt > "$package/src/lib.rt"
+        if cmp -s src/lib.rt "$package/src/lib.rt"; then echo "Mutation missing: $name" >&2; exit 1; fi
+        if build "//$package:proofs" >"$log" 2>&1; then echo "Accepted: $name" >&2; exit 1; fi
+        if ! grep -Fq "Checking the theorem of //$package:arp failed" "$log" ||
+           ! grep -Fq "error: \`$func\` has goals that its tactic doesn't prove" "$log" ||
+           ! grep -Eq "^    goal $goal" "$log" ||
+           grep -Eqi '(limit of case|timed out|resource limit|stopped at its own limit|broke off)' "$log"; then
+            echo "Inconclusive: $name" >&2
+            head -24 "$log" >&2
+            exit 1
+        fi
+        echo "Rejected $name ($func)"
+    }
+    reject P01 encode 's/a\[2\], a\[3\]/a[3], a[2]/'
+    reject P02 header 's/b\[0\] == 0/b[28] == 0/'
+    reject P03 step 's/s.now = e.now;/s.now = 0;/'
+    reject P04 install 's/next.push(v);/next.push(v); next.push(v);/'
+    reject P05 commit 's/if !fixed \&\& pinned/if fixed \&\& pinned/'
+    reject P06 apply 's/if !valid_key(e.key) {/if !valid_key(e.key) { s.cache = Vec::new();/'
+    reject P07 allowed 's/if !s.strict {/if s.strict {/'
+    reject P08 live 's/now - v.at < ttl/now - v.at <= ttl/'
+    reject P09 same_link 's/a.iface == b.iface \&\& a.vlan == b.vlan/a.iface == b.iface/'
+)
+negative_controls
