@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	base     = "rattler-arp-0.9.1"
+	base     = "rattler-arp-1.0.0"
 	filename = base + ".tar.gz"
 )
 

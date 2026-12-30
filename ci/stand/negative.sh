@@ -74,5 +74,8 @@ negative_controls() (
     reject P50 core_cancel '/^pub fn core_cancel(/,/^}/s/slot.pending = false;/slot.sent = false; slot.pending = false;/'
     reject P51 core_target '/^fn core_target(/,/^}/s/== q.local.ip/!= q.local.ip/'
     reject P52 core_data '/^fn core_data(/,/^}/s/e.mac == q.mac/e.mac != q.mac/'
+    reject P53 ipv4_frame '/^fn ipv4_frame(/,/^}/s/>= 60/>= 59/'
+    reject P54 ipv4_envelope '/^fn ipv4_envelope(/,/^}/s/e.kind == 7/e.kind == 6/'
+    reject P55 ipv4_step '/^pub fn ipv4_step(/,/^}/s/signal(3)/signal(2)/'
 )
 negative_controls
