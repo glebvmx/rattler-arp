@@ -14,7 +14,7 @@ the new head. Require an unchanged base and an exact head at merge time.
 Run the [proof checks](../PROOFS.md) and end-to-end tests with `ARP_WORKER`
 on the stand for the exact candidate commit. Keep the stand logs and the
 manifest used for the run. Set `EXPECTED_SHA` to the reviewed commit. Retain
-`peers.jsonl`, `resolver.jsonl`, `acd.jsonl` and the `verified` receipt alongside
+`peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl` and the `verified` receipt alongside
 `tests.log`. After a passing run, the owner records a successful commit
 status through the approved direct-user channel. Use
 context `rattler-arp/stand` and description
@@ -37,19 +37,19 @@ token for the lookup. Its build runs outside the checkout with modules, workspac
 and cgo disabled. Review reader and workflow changes together. When the reader
 changes, update its SHA-256 pin in the workflow after formatting and review.
 
-## One source archive for v0.4.1
+## One source archive for v0.5.0
 
 1. Verify the final `main` SHA and the stand result for that SHA. Check the
    package registry, releases, tags, CI history and outstanding jobs. Reuse
    any existing pinned archive. Record the version, source and changed inputs.
 2. Through the approved direct-user channel, `glebvmx` creates exactly one
-   release draft with `tag_name=v0.4.1`, `draft=true` and `target_commitish`
+   release draft with `tag_name=v0.5.0`, `draft=true` and `target_commitish`
    set to the full 40-character commit SHA. Leave its assets empty and the
    Git tag absent. Record the numeric release ID.
 3. As `glebvmx`, dispatch `ci.yml` **once** on `main` with `package=true`,
    `draft_id` set to that decimal ID, and optionally `stand_once=true`.
    Automatic runs and retries skip packaging. Any previous dispatch named
-   `Package v0.4.1 draft <ID>` blocks packaging this version, even for another
+   `Package v0.5.0 draft <ID>` blocks packaging this version, even for another
    draft ID or a cancelled or failed run. Preserve the run and reservation.
 4. Before archiving, the pinned reader checks the current run, dispatch
    history, draft and tag under the version's concurrency lock. It uses
@@ -58,9 +58,9 @@ changes, update its SHA-256 pin in the workflow after formatting and review.
    also stops at the 1,000-result API limit. Reconcile any interruption with
    the run and reservation before taking further action.
 5. Record the exact source SHA, workflow run, artifact URL and the SHA-256
-   printed for `rattler-arp-0.4.1.tar.gz`. The package job also exposes the
+   printed for `rattler-arp-0.5.0.tar.gz`. The package job also exposes the
    digest, filename and commit in the `Source archive SHA-256` check annotation.
-   Download the single `rattler-arp-v0.4.1` artifact and verify the inner
+   Download the single `rattler-arp-v0.5.0` artifact and verify the inner
    tarball against that pin.
    The Actions download wrapper has its own digest. Retention is 90 days.
 6. Through the approved owner channel, tag the verified commit, publish the

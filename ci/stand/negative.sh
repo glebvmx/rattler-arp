@@ -46,5 +46,10 @@ negative_controls() (
     reject P22 acd_conflict 's/q.defense_at, 10000/q.defense_at, 9999/'
     reject P23 acd_start 's/q.rate_at, 60000/q.rate_at, 59999/'
     reject P24 acd_timer 's/if q.phase == 1 { q.rate_at = t; }/if q.phase == 2 { q.rate_at = t; }/'
+    reject P25 profile_length 's/Some(8 + 2 \* (f.hlen/Some(9 + 2 * (f.hlen/'
+    reject P26 profile_header 's/b\[4\] == f.hlen/b[4] == f.plen/'
+    reject P27 encode_profile 's/append_bytes(sender, \&p.tha)/append_bytes(sender, \&p.sha)/'
+    reject P28 route_matches 's/r.vrf == vrf/r.vrf != vrf/'
+    reject P29 proxy_sender '/^fn proxy_sender(/,/^}/s/if !allowed/if allowed/'
 )
 negative_controls

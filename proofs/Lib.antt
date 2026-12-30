@@ -5,4 +5,5 @@ pub mod Cache
 pub mod Ethernet
 pub mod Resolver
 pub mod Acd
+pub mod Profiles
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)

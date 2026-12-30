@@ -94,6 +94,14 @@ for strict in true false; do
 done
 sed -n 's/^.*: acd-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/acd.jsonl"
 test "$(wc -l < "$LOG_DIR/acd.jsonl")" -ge 21
+for scenario in ProfileDifferential ProfilePeers ProxyDifferential/strict={true,false} ProxyPeers/vlan={65535,100}; do
+    grep -Fq -- "--- PASS: Test$scenario " "$LOG_DIR/tests.log"
+done
+for exchange in profile proxy; do
+    sed -n "s/^.*: $exchange-evidence //p" "$LOG_DIR/tests.log" >"$LOG_DIR/$exchange.jsonl"
+done
+test "$(wc -l < "$LOG_DIR/profile.jsonl")" -eq 5
+test "$(wc -l < "$LOG_DIR/proxy.jsonl")" -eq 6
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do

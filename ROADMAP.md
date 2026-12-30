@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.4.1 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.5.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -29,9 +29,7 @@ The [RFC 5227 profile](DESIGN.md#address-conflict-detection) adds explicit jitte
 
 ## v0.5.0 — General ARP profiles and Proxy ARP
 
-| Target | Behavior | Exit evidence |
-| --- | --- | --- |
-| v0.5.0 | Generalize [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) hardware and protocol address lengths. Add explicit profile selection and separately configured Proxy ARP. | Prove length arithmetic, reject unsupported profiles safely, retain the IPv4 specialization and demonstrate that proxy replies require a matching rule. |
+[Explicit RFC 826 profiles](DESIGN.md#explicit-profiles) support variable address lengths. [Proxy ARP](DESIGN.md#proxy-arp) requires an enabled target rule and an eligible route. See [P25–P29](PROOFS.md#obligations) for size and authorization checks and the [peer exchanges](simulator/README.md#profiles-and-proxy-arp) for executable evidence.
 
 ## v0.6.0–v1.0.0 — Inspection, Linux and HOP NOS Core
 

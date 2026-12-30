@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/30a5bbd6590109ffeb9389cf12b8289dfaf640bd) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/a6eb9dd117ec77b8410feb0e0d75ffffe4df96a0) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -36,6 +36,13 @@ Each row below is checked under the assumptions stated here. The final column li
 | P22 | [relinquish](proofs/Acd.antt) checks that the conflict handler disables an address defended less than 10,000 ms ago. | Permit another defense after 9,999 ms. |
 | P23 | [rate_limit](proofs/Acd.antt) checks rejection by the start handler with at least ten conflicts and less than 60,000 ms elapsed. | Shorten the guard by one millisecond. |
 | P24 | [probe_spacing](proofs/Acd.antt) requires the time of the first probe to survive reset and rejects a new attempt less than 60,000 ms later when the conflict count is at least ten. | Update the rate timer on the second probe instead of the first. |
+| P25 | [bounded and ethernet_width](proofs/Profiles.antt) give `8 + 2*(H + P)`, 12–1,028 bytes for valid octet widths and exactly 28 for the Ethernet/IPv4 pair. | Add one to the payload size. |
+| P26 | [unsupported_profile and exact](proofs/Profiles.antt) show that unsupported profiles fail and successful decodes match the selected header, exact size and all four field widths. [Decoder](src/lib.rt#L907) slice bounds are checked. | Compare hardware length to protocol length. |
+| P27 | [encoded_size](proofs/Profiles.antt) proves the exact length of a successful encoding. The [encoder contract](src/lib.rt#L925) also fixes field order. | Copy SHA into the THA field. |
+| P28 | [matching, malformed and reply_content](proofs/Profiles.antt) connect action 6 to an incoming Request, enabled exact target key and VRF, distinct nonzero egress, prefix 1–32 and asserted unicast. Decode failure gives rejection. | Invert the VRF check. |
+| P29 | [preserves_cache, permitted, trusted and fixed_sender](proofs/Profiles.antt) show unchanged cache on every proxy step and sender authorization for replies, including agreement with a fixed sender row returned by lookup. | Invert the sender policy check. |
+
+The [proxy contract](src/lib.rt#L988) takes route metadata as input. P28 verifies the supplied decision. It cannot establish reachability, freshness, physical interface identity or absence of directed broadcasts. P01 remains the round-trip theorem for the 28-byte codec. For variable widths we prove size, header and field boundaries. The general round trip is tested.
 
 The [ACD transition](src/lib.rt#L834) has a contract for the entire result. Its trace proof counts actions returned from polls and clears progress on loss or reset. The step law preserves the candidate while the phase stays nonzero. It ties progress to the previous wait, transmission and new timer origin. The concrete trace with zero jitter is still tentative at 3,999 ms and usable at 4,000 ms. P22 and P23 are local handler theorems. P24 composes the timer, link reset and start handlers. Successful frame transmission, event ordering at the adapter, quality of randomness, timely polls and the host's decision to bind an address remain assumptions.
 
@@ -44,6 +51,8 @@ The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace p
 [Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
+
+The [profile suite](simulator/profile_test.go) checks variable-width fields and re-encoded bytes independently over 1,561 records. It covers all 256 octet widths for each length, all shorter prefixes of a maximum-size input, a 65,535-byte record, equal-total-length swaps and wrong profiles. An intentionally false 1,027-byte upper bound was rejected in a separate development check for H = P = 255. The opaque peer fixture constructs the reply in Go using the accepted request. The [proxy suite](simulator/proxy_test.go) compares 5,000 events per policy, exercises route and sender rejection, and passes real worker frames through two tagged and untagged exchanges. The proxy worker starts with an empty cache. Nonempty static and dynamic snapshots are exercised separately in [Go](oracle/proxy_test.go).
 
 The [ACD peer tests](simulator/acd_peers_test.go) exchange actual worker frames. Seven scenarios cover simultaneous probes, defensive announcements at 9,999 and 10,000 ms, a wrong VID followed by a valid probe, link reset and a new address, zero-sender replies, jitter and the rate limit. With 1,000 ms of initial jitter on one candidate and zero on another, a link reset must prevent a second first probe at 59,000 ms and permit it at 60,000 ms. The [ACD comparison](simulator/acd_test.go) checks 6,000 events per policy against an independent Go detector. It compares the entire detector, clock, cache, action and emitted frame on each step.
 
@@ -96,7 +105,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl` and `acd.jsonl` with each peer input, expected action and cache snapshot, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl` and `proxy.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

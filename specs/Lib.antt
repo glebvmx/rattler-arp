@@ -417,3 +417,87 @@ acd_step s q e = let r = acd_input q e s.strict in
     let learned = ethernet_step s e in
     cond (ltb e.now s.now) (s, (q, signal 3))
     (cond (eqb r.1.kind 8) (learned.0, (r.0, learned.1)) (record s { now = e.now }, r))
+
+pub record Profile : Type 0 where
+  pub hardware : ℕ
+  pub protocol : ℕ
+  pub hlen : ℕ
+  pub plen : ℕ
+
+pub record Addresses : Type 0 where
+  pub op : ℕ
+  pub sha : List ℕ
+  pub spa : List ℕ
+  pub tha : List ℕ
+  pub tpa : List ℕ
+
+abbrev pub supported : Profile → Bool
+supported f = not (eqb f.hardware 0) && not (eqb f.protocol 0) &&
+    not (eqb f.hlen 0) && not (eqb f.plen 0) &&
+    (not (eqb f.hardware 1) || eqb f.hlen 6) && (not (eqb f.protocol 2048) || eqb f.plen 4)
+
+abbrev pub extent : Profile → ℕ
+extent f = 8 + 2 * (f.hlen + f.plen)
+
+abbrev pub profile_length : Profile → Option ℕ
+profile_length f = cond (supported f) (Some (extent f)) None
+
+abbrev pub profile_header : Profile → List ℕ → Bool
+profile_header f b = eqb (of_big_endian [ at b 0, at b 1 ]) f.hardware &&
+    eqb (of_big_endian [ at b 2, at b 3 ]) f.protocol &&
+    eqb (at b 4) f.hlen && eqb (at b 5) f.plen && eqb (at b 6) 0 && operation (at b 7)
+
+abbrev pub fields : Profile → List ℕ → Addresses
+fields f b = let a = 8 + f.hlen in let c = a + f.plen in let d = c + f.hlen in
+    record { op = at b 7; sha = between b 8 a; spa = between b a c;
+        tha = between b c d; tpa = between b d (extent f) }
+
+abbrev pub decode_profile : Profile → List ℕ → Option Addresses
+decode_profile f b = cond (supported f && eqb (length b) (extent f) && profile_header f b)
+    (Some (fields f b)) None
+
+abbrev pub widths : Profile → Addresses → Bool
+widths f p = eqb (length p.sha) f.hlen && eqb (length p.tha) f.hlen &&
+    eqb (length p.spa) f.plen && eqb (length p.tpa) f.plen
+
+abbrev pub encode_profile : Profile → Addresses → Option (List ℕ)
+encode_profile f p = cond (supported f && operation p.op && widths f p)
+    (Some (big_endian 2 f.hardware ++ big_endian 2 f.protocol ++ [ f.hlen, f.plen, 0, p.op ] ++
+        p.sha ++ p.spa ++ p.tha ++ p.tpa)) None
+
+pub record ProxyRule : Type 0 where
+  pub enabled : Bool
+  pub vrf : ℕ
+  pub target : Key
+  pub egress : ℕ
+  pub prefix : ℕ
+  pub unicast : Bool
+
+abbrev pub route_matches : ℕ → ProxyRule → Key → Bool
+route_matches vrf r k = r.enabled && eqb r.vrf vrf && same r.target k &&
+    not (eqb r.egress 0) && not (eqb r.egress k.iface) &&
+    ltb 0 r.prefix && leb r.prefix 32 && r.unicast
+
+abbrev pub proxy_sender : State → Key → ℕ → Bool
+proxy_sender s k m = allowed s k m && elim (find s.cache k)
+    [ None ↦ true | Some x ↦ not x.fixed || eqb x.mac m ]
+
+abbrev pub proxy_reply : Event → Packet → Action
+proxy_reply e p = tx 6 (record { op = 2; sha = e.mac; spa = p.tpa; tha = p.sha; tpa = p.spa })
+
+abbrev pub proxy_answer : State → ℕ → ProxyRule → Event → Packet → Action
+proxy_answer s vrf r e p = cond (eqb p.op 1 && not (eqb p.sha e.mac) &&
+    ip_ok p.spa && ip_ok p.tpa && not (eqb p.spa p.tpa) &&
+    not (eqb p.spa e.key.ip) && not (eqb p.tpa e.key.ip) &&
+    route_matches vrf r (on_link e.key p.tpa) &&
+    proxy_sender s (on_link e.key p.spa) p.sha) (proxy_reply e p) (signal 3)
+
+abbrev pub proxy_input : Event → Option Packet
+proxy_input e = decode (frame_payload e.payload e.mac e.key.vlan)
+
+abbrev pub proxy_step : State → ℕ → ProxyRule → Event → State × Action
+proxy_step s vrf r e = let next = record s { now = e.now } in
+    cond (ltb e.now s.now) (s, signal 3)
+    (next, cond (eqb e.kind 7 && valid e.key)
+        (elim (proxy_input e) [ None ↦ signal 3 | Some p ↦ proxy_answer next vrf r e p ])
+        (signal 3))

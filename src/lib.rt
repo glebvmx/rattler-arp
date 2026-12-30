@@ -843,3 +843,160 @@ pub fn acd_step(mut s: State, q: Acd, e: &Event) -> (State, (Acd, Action))
     s.now = e.now;
     (s, (next, a))
 }
+
+/// Explicit wire format. No cache or Ethernet semantics for opaque addresses.
+#[derive(Clone, Copy)]
+pub struct Profile {
+    pub hardware: u16,
+    pub protocol: u16,
+    pub hlen: u8,
+    pub plen: u8,
+}
+
+impl Model for Profile {
+    ghost Value = { specs.Profile };
+    ghost Profile = {
+        λ hardware protocol hlen plen. record {
+            hardware = hardware; protocol = protocol; hlen = hlen; plen = plen;
+        }
+    };
+}
+
+#[derive(Drop)]
+pub struct Addresses {
+    pub op: u8,
+    pub sha: Vec<u8>,
+    pub spa: Vec<u8>,
+    pub tha: Vec<u8>,
+    pub tpa: Vec<u8>,
+}
+
+impl Model for Addresses {
+    ghost Value = { specs.Addresses };
+    ghost Addresses = {
+        λ op sha spa tha tpa. record {
+            op = op; sha = sha; spa = spa; tha = tha; tpa = tpa;
+        }
+    };
+}
+
+fn supported(f: Profile) -> bool
+    ensures { result ≡ specs.supported f }
+{
+    f.hardware != 0 && f.protocol != 0 && f.hlen != 0 && f.plen != 0 &&
+        (f.hardware != 1 || f.hlen == 6) && (f.protocol != 2048 || f.plen == 4)
+}
+
+pub fn profile_length(f: Profile) -> Option<usize>
+    ensures { result ≡ specs.profile_length f }
+{
+    if !supported(f) { return None; }
+    Some(8 + 2 * (f.hlen as usize + f.plen as usize))
+}
+
+fn profile_header(f: Profile, b: &[u8]) -> bool
+    requires { 8 ≤ length b.now }
+    ensures { result ≡ specs.profile_header f b.now }
+{
+    u16::from_be_bytes([b[0], b[1]]) == f.hardware &&
+        u16::from_be_bytes([b[2], b[3]]) == f.protocol &&
+        b[4] == f.hlen && b[5] == f.plen && b[6] == 0 && operation(b[7])
+}
+
+/// Only an exact match to the host-selected profile is a valid packet.
+pub fn decode_profile(f: Profile, b: &[u8]) -> Option<Addresses>
+    ensures { result ≡ specs.decode_profile f b.now }
+{
+    match profile_length(f) {
+        None => None,
+        Some(n) => {
+            if b.len() != n || !profile_header(f, b) { return None; }
+            let a = 8 + f.hlen as usize;
+            let c = a + f.plen as usize;
+            let d = c + f.hlen as usize;
+            Some(Addresses {
+                op: b[7], sha: copied(&b[8..a]), spa: copied(&b[a..c]),
+                tha: copied(&b[c..d]), tpa: copied(&b[d..n]),
+            })
+        }
+    }
+}
+
+pub fn encode_profile(f: Profile, p: &Addresses) -> Option<Vec<u8>>
+    ensures { result ≡ specs.encode_profile f p.now }
+{
+    if !supported(f) || !operation(p.op) ||
+        p.sha.len() != f.hlen as usize || p.tha.len() != f.hlen as usize ||
+        p.spa.len() != f.plen as usize || p.tpa.len() != f.plen as usize { return None; }
+    let h = f.hardware.to_be_bytes();
+    let t = f.protocol.to_be_bytes();
+    let head = copied(&[h[0], h[1], t[0], t[1], f.hlen, f.plen, 0, p.op]);
+    let sender = append_bytes(append_bytes(head, &p.sha), &p.spa);
+    Some(append_bytes(append_bytes(sender, &p.tha), &p.tpa))
+}
+
+/// One explicit proxy permission. Unicast and route metadata come from the
+/// trusted adapter, which must classify directed broadcasts before the call.
+#[derive(Clone, Copy)]
+pub struct ProxyRule {
+    pub enabled: bool,
+    pub vrf: u32,
+    pub target: Key,
+    pub egress: u32,
+    pub prefix: u8,
+    pub unicast: bool,
+}
+
+impl Model for ProxyRule {
+    ghost Value = { specs.ProxyRule };
+    ghost ProxyRule = {
+        λ enabled vrf target egress prefix unicast. record {
+            enabled = enabled; vrf = vrf; target = target;
+            egress = egress; prefix = prefix; unicast = unicast;
+        }
+    };
+}
+
+fn route_matches(vrf: u32, r: ProxyRule, target: Key) -> bool
+    ensures { result ≡ specs.route_matches vrf r target }
+{
+    r.enabled && r.vrf == vrf && equal(r.target, target) &&
+        r.egress != 0 && r.egress != target.iface && r.prefix > 0 && r.prefix <= 32 && r.unicast
+}
+
+fn proxy_sender(s: &State, k: Key, mac: u64) -> bool
+    ensures { result ≡ specs.proxy_sender s.now k mac }
+{
+    if !allowed(s, k, mac) { return false; }
+    match find(&s.cache, k) {
+        None => true,
+        Some(v) => !v.fixed || v.mac == mac,
+    }
+}
+
+fn proxy_answer(s: &State, vrf: u32, r: ProxyRule, e: &Event, p: Packet) -> Action
+    ensures { result ≡ specs.proxy_answer s.now vrf r e.now p }
+{
+    if p.op != 1 || p.sha == e.mac || !valid_ip(p.spa) || !valid_ip(p.tpa) ||
+        p.spa == p.tpa || p.spa == e.key.ip || p.tpa == e.key.ip { return signal(3); }
+    if !route_matches(vrf, r, on_link(e.key, p.tpa)) ||
+        !proxy_sender(s, on_link(e.key, p.spa), p.sha) { return signal(3); }
+    tx(6, Packet { op: 2, sha: e.mac, spa: p.tpa, tha: p.sha, tpa: p.spa })
+}
+
+/// Dedicated Ethernet receive path. Never install or refresh a cache row.
+pub fn proxy_step(mut s: State, vrf: u32, r: ProxyRule, e: &Event) -> (State, Action)
+    ensures { result ≡ specs.proxy_step s vrf r e.now }
+{
+    if e.now < s.now { return (s, signal(3)); }
+    s.now = e.now;
+    if e.kind != 7 || !valid_key(e.key) { return (s, signal(3)); }
+    let payload = frame_payload(&e.payload, e.mac, e.key.vlan);
+    match decode(&payload) {
+        None => (s, signal(3)),
+        Some(p) => {
+            let action = proxy_answer(&s, vrf, r, e, p);
+            (s, action)
+        }
+    }
+}
