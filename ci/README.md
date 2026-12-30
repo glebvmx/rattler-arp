@@ -13,7 +13,8 @@ the new head. Require an unchanged base and an exact head at merge time.
 
 Run the [proof checks](../PROOFS.md) and end-to-end tests with `ARP_WORKER`
 on the stand for the exact candidate commit. Keep the stand logs and the
-manifest used for the run. After a passing run, the owner records a
+manifest used for the run. Set `EXPECTED_SHA` to the reviewed commit. Retain
+`peers.jsonl` and the `verified` receipt alongside `tests.log`. After a passing run, the owner records a
 successful commit status through the approved direct-user channel. Use
 context `rattler-arp/stand` and description
 `proofs=<digest>`, where the digest is the lowercase SHA-256 of the manifest

@@ -77,6 +77,10 @@ and reply bytes between two strict peers, untagged and on VLAN 100. The batch
 worker reads to EOF, so the client replays its request before receiving the
 reply. Both peers check the binding just before and at TTL expiration.
 Changing the VID in either direction must leave the receiver's cache empty.
+Both traces then deliver an intact frame and verify successful learning.
+Verbose test output contains machine-readable peer records. In each stand
+record, `Trace` is the replay input and `Expected` holds the post-event clock,
+action and cache rows for each step.
 
 ## JSON input
 

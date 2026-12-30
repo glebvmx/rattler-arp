@@ -3,12 +3,50 @@ package simulator
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"testing"
 
 	"github.com/glebvmx/rattler-arp/oracle"
 )
+
+// The stand retains the JSON records from verbose test output. Each endpoint
+// in this fixture has one trusted peer and a cache capacity of one.
+func logPeer(t *testing.T, trace Trace) {
+	t.Helper()
+	type row struct {
+		Key oracle.Key
+		oracle.Entry
+	}
+	type snapshot struct {
+		Now    uint64
+		Action oracle.Action
+		Cache  []row
+	}
+	state := oracle.State{
+		TTL: trace.TTL, Capacity: trace.Capacity, Strict: trace.Strict,
+		Trusted: map[oracle.Key]uint64{trace.Trusted[0].Key: trace.Trusted[0].MAC},
+	}
+	expected := make([]snapshot, 0, len(trace.Events))
+	for _, event := range trace.Events {
+		next, action := oracle.Step(state, event)
+		cache := make([]row, 0, len(next.Cache))
+		for key, entry := range next.Cache {
+			cache = append(cache, row{key, entry})
+		}
+		expected = append(expected, snapshot{next.Now, action, cache})
+		state = next
+	}
+	record, err := json.Marshal(struct {
+		Trace    Trace
+		Expected []snapshot
+	}{trace, expected})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("peer-evidence %s", record)
+}
 
 // replayPeer checks the entire worker transcript against Step before passing
 // the worker's actual outgoing Ethernet bytes to the other endpoint.
@@ -50,6 +88,7 @@ func replayPeer(t *testing.T, worker string, trace Trace, kinds ...uint8) []byte
 		}
 		transcript.Next(int(rows) * 27)
 	}
+	logPeer(t, trace)
 	return sent
 }
 
@@ -78,14 +117,28 @@ func TestEthernetPeers(t *testing.T) {
 			}
 			if vlan != 65535 {
 				// Replay each direction from an empty cache with only the VID changed.
-				inbound.Data = bytes.Clone(requestBytes)
-				inbound.Data[15] ^= 1
-				server.Events = []oracle.Event{inbound, {Kind: lookup, Now: 2, Key: a}}
-				replayPeer(t, worker, server, 3, 2)
-				response.Data = bytes.Clone(replyBytes)
-				response.Data[15] ^= 1
-				client.Events = []oracle.Event{ask, response, {Kind: lookup, Now: 3, Key: b}}
-				replayPeer(t, worker, client, 5, 3, 2)
+				badRequest := inbound
+				badRequest.Data = bytes.Clone(requestBytes)
+				badRequest.Data[15] ^= 1
+				inbound.Now = 3
+				server.Events = []oracle.Event{
+					badRequest, {Kind: lookup, Now: 2, Key: a},
+					inbound, {Kind: lookup, Now: 3, Key: a},
+				}
+				recovered := replayPeer(t, worker, server, 3, 2, 6, 1)
+				if !bytes.Equal(recovered, replyBytes) {
+					t.Fatal("reply changed after recovery from a mismatched VID")
+				}
+				badReply := response
+				badReply.Now = 4
+				badReply.Data = bytes.Clone(recovered)
+				badReply.Data[15] ^= 1
+				response.Now, response.Data = 5, recovered
+				client.Events = []oracle.Event{
+					ask, badReply, {Kind: lookup, Now: 4, Key: b},
+					response, {Kind: lookup, Now: 5, Key: b}, {Kind: lookup, Now: 12, Key: b},
+				}
+				replayPeer(t, worker, client, 5, 3, 2, 0, 1, 2)
 			}
 		})
 	}

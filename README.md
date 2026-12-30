@@ -28,6 +28,7 @@ The second command skips worker-dependent tests unless `ARP_WORKER` is set. Thes
 With the [pinned toolchain and offline dependencies](PROOFS.md#reproduce-the-checks) configured, run from a clean checkout on Linux x86-64.
 
 ```sh
+export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json

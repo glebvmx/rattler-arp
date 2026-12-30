@@ -6,6 +6,7 @@ export GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local
 : "${BAZEL_ROOT:?private Bazel output root}"
 : "${BAZEL_CACHE:?offline repository cache}"
 : "${LOG_DIR:?new evidence directory outside the checkout}"
+: "${EXPECTED_SHA:?full reviewed commit SHA required}"
 for path in "$RATTLE_ROOT" "$BAZEL_ROOT" "$BAZEL_CACHE" "$LOG_DIR"; do
     [[ "$path" == /* ]] || { echo 'Use absolute paths' >&2; exit 2; }
 done
@@ -17,11 +18,12 @@ check_pins() {
     test "$(go env GOVERSION)" = go1.27.5
 }
 check_pins
-if [[ -n ${EXPECTED_SHA:-} ]]; then
-    [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+[[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+check_revision() {
     test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     test -z "$(git status --porcelain)"
-fi
+}
+check_revision
 
 build() {
     bazel --ignore_all_rc_files --output_user_root="$BAZEL_ROOT" \
@@ -71,6 +73,8 @@ for vid in 65535 100; do
         exit 1
     }
 done
+sed -n 's/^.*: peer-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/peers.jsonl"
+test "$(wc -l < "$LOG_DIR/peers.jsonl")" -ge 8
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
@@ -78,8 +82,5 @@ for seed in 1 826; do
 done
 check_pins
 check_proofs
-if [[ -n ${EXPECTED_SHA:-} ]]; then
-    test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-    test -z "$(git status --porcelain)"
-    echo "Verified $EXPECTED_SHA proofs=$(sha256sum ci/stand/proofs.sha256 | cut -d' ' -f1)"
-fi
+check_revision
+echo "Verified $EXPECTED_SHA proofs=$(sha256sum ci/stand/proofs.sha256 | cut -d' ' -f1)" | tee "$LOG_DIR/verified"
