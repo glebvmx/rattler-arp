@@ -2,6 +2,7 @@
 #![dialect(Rust)]
 
 use arp::{acd_step, Acd, resolve, Slot, Action, Entry, Event, Key, State, decode, encode, encode_frame, ethernet_step, lookup, step};
+use arp::{decode_profile, encode_profile, proxy_step, Profile, ProxyRule};
 use std::io::{self, Read, Write};
 use std::hint::black_box;
 use std::time::Instant;
@@ -92,7 +93,47 @@ fn codec() {
     io::stdout().write_all(&out).unwrap();
 }
 
-fn replay(resolver: bool, detection: bool) {
+fn profiles() {
+    let b = input_bytes();
+    let mut i = 0;
+    let mut out = Vec::new();
+    while i < b.len() {
+        let f = Profile {
+            hardware: number(&b, &mut i, 2) as u16,
+            protocol: number(&b, &mut i, 2) as u16,
+            hlen: number(&b, &mut i, 1) as u8,
+            plen: number(&b, &mut i, 1) as u8,
+        };
+        let n = number(&b, &mut i, 4) as usize;
+        assert!(n <= 65535 && i + n <= b.len());
+        match decode_profile(f, &b[i..i+n]) {
+            None => out.push(0),
+            Some(p) => {
+                out.push(1);
+                out.push(p.op);
+                for addr in [&p.sha, &p.spa, &p.tha, &p.tpa] {
+                    out.extend_from_slice(&(addr.len() as u16).to_le_bytes());
+                    out.extend_from_slice(addr);
+                }
+                out.extend_from_slice(&encode_profile(f, &p).unwrap());
+            }
+        }
+        i += n;
+        if out.len() >= 65536 {
+            io::stdout().write_all(&out).unwrap();
+            out.clear();
+        }
+    }
+    io::stdout().write_all(&out).unwrap();
+}
+
+fn flag(b: &[u8], i: &mut usize) -> bool {
+    let v = number(b, i, 1);
+    assert!(v <= 1);
+    v == 1
+}
+
+fn replay(mode: &str) {
     let b = input_bytes();
     let mut i = 0;
     let ttl = number(&b, &mut i, 8);
@@ -106,10 +147,10 @@ fn replay(resolver: bool, detection: bool) {
         let mac = number(&b, &mut i, 8);
         trusted.push(Entry { key: k, mac, at: 0, fixed: true });
     }
-    let mut slot = if resolver {
+    let mut slot = if mode == "--resolve" {
         Some(Slot { key: key(&b, &mut i), high: 0, pending: false, attempts: 0, sent: false, at: 0 })
     } else { None };
-    let mut detector = if detection {
+    let mut detector = if mode == "--acd" {
         let k = key(&b, &mut i);
         let mac = number(&b, &mut i, 8);
         Some(Acd { key: k, mac, phase: 0, at: 0, wait: 0, conflicts: 0, rate_at: 0,
@@ -121,6 +162,18 @@ fn replay(resolver: bool, detection: bool) {
     while i < b.len() {
         events += 1;
         assert!(events <= 100000);
+        let route = if mode == "--proxy" {
+            let vrf = number(&b, &mut i, 4) as u32;
+            let rule = ProxyRule {
+                enabled: flag(&b, &mut i),
+                vrf: number(&b, &mut i, 4) as u32,
+                target: key(&b, &mut i),
+                egress: number(&b, &mut i, 4) as u32,
+                prefix: number(&b, &mut i, 1) as u8,
+                unicast: flag(&b, &mut i),
+            };
+            Some((vrf, rule))
+        } else { None };
         let kind = number(&b, &mut i, 1) as u8;
         let now = number(&b, &mut i, 8);
         let k = key(&b, &mut i);
@@ -158,6 +211,10 @@ fn replay(resolver: bool, detection: bool) {
                 completed = r.completed;
                 frame = Some(k.vlan);
                 (state, r.action)
+            }
+            _ if route.is_some() => {
+                let (vrf, rule) = route.unwrap();
+                proxy_step(s, vrf, rule, &event)
             }
             _ if frame.is_some() => ethernet_step(s, &event),
             _ => step(s, &event),
@@ -230,9 +287,9 @@ fn bench() {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() == 1 { replay(false, false); }
-    else if args.len() == 2 && args[1] == "--resolve" { replay(true, false); }
-    else if args.len() == 2 && args[1] == "--acd" { replay(false, true); }
+    if args.len() == 1 { replay(""); }
+    else if args.len() == 2 && (args[1] == "--resolve" || args[1] == "--acd" || args[1] == "--proxy") { replay(&args[1]); }
+    else if args.len() == 2 && args[1] == "--profile" { profiles(); }
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
     else { std::process::exit(2); }

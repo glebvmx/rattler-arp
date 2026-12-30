@@ -1,0 +1,67 @@
+from RattleGenerated.Prelude use List, None, Some, eqb, false, length, refl, true, ℕ, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌+◌, ◌*◌
+from Rattle.arp.specs use Addresses, Profile, supported, widths, extent, profile_length, profile_header, decode_profile, encode_profile, at,
+    State, Event, Packet, ProxyRule, Entry, Key, route_matches, on_link, proxy_step, proxy_input, proxy_sender, proxy_reply, allowed, find
+from native.List use lengths
+
+-- P25. The typed lengths are octets. The addition takes place after widening.
+pub bounded : (f : Profile) (n : ℕ) → f.hlen < 256 → f.plen < 256 →
+    profile_length f ≡ Some n →
+    (12 ≤ n) × (n ≤ 1028) × (n ≡ 8 + 2 * (f.hlen + f.plen))
+bounded f n h p ok = (grind_qf, grind_qf, grind_qf)
+
+pub ethernet_width : (f : Profile) → f.hardware ≡ 1 → f.protocol ≡ 2048 →
+    supported f ≡ true → profile_length f ≡ Some 28
+ethernet_width f hw ip ok = grind_qf
+
+-- P26. Rejection and the field boundaries are checked against the external profile.
+pub unsupported_profile : (f : Profile) (b : List ℕ) → supported f ≡ false → decode_profile f b ≡ None
+unsupported_profile f b invalid = grind_qf
+
+pub exact : (f : Profile) (b : List ℕ) (p : Addresses) → decode_profile f b ≡ Some p →
+    (length b ≡ extent f) × (profile_header f b ≡ true) × (widths f p ≡ true)
+exact f b p ok =
+    let n : length b ≡ extent f = grind_qf in
+    (n, grind_qf, grind lengths)
+
+-- P27. Output length is exact even for the two widest permitted fields.
+pub encoded_size : (f : Profile) (p : Addresses) (b : List ℕ) → encode_profile f p ≡ Some b →
+    length b ≡ extent f
+encoded_size f p b ok = grind lengths
+
+-- P28. A response requires a specific route and permission for precisely the
+-- requested address on this ingress. Virtual routing instance zero is valid.
+pub matching : (s : State) (v : ℕ) (r : ProxyRule) (e : Event) (p : Packet) →
+    proxy_input e ≡ Some p → (proxy_step s v r e).1.kind ≡ 6 →
+    (e.kind ≡ 7) × (p.op ≡ 1) × (r.enabled ≡ true) × (r.vrf ≡ v) ×
+    (r.target.iface ≡ e.key.iface) × (r.target.vlan ≡ e.key.vlan) × (r.target.ip ≡ p.tpa) ×
+    (r.egress ≢ e.key.iface) × (r.egress ≢ 0) × (0 < r.prefix) × (r.prefix ≤ 32) × (r.unicast ≡ true)
+matching s v r e p parsed sent =
+    let ok : route_matches v r (on_link e.key p.tpa) ≡ true = grind_qf in
+    (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf,
+        grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub malformed : (s : State) (v : ℕ) (r : ProxyRule) (e : Event) →
+    proxy_input e ≡ None → (proxy_step s v r e).1.kind ≡ 3
+malformed s v r e bad = rw bad grind_qf
+
+-- P29. The proxy cannot learn or respond to a sender denied by policy.
+pub preserves_cache : (s : State) (v : ℕ) (r : ProxyRule) (e : Event) →
+    (proxy_step s v r e).0.cache ≡ s.cache
+preserves_cache s v r e = grind_qf
+
+pub permitted : (s : State) (v : ℕ) (r : ProxyRule) (e : Event) (p : Packet) →
+    proxy_input e ≡ Some p → (proxy_step s v r e).1.kind ≡ 6 →
+    proxy_sender s (on_link e.key p.spa) p.sha ≡ true
+permitted s v r e p parsed sent = grind_qf
+
+pub trusted : (s : State) (k : Key) (m : ℕ) → proxy_sender s k m ≡ true → allowed s k m ≡ true
+trusted s k m ok = grind_qf
+
+pub fixed_sender : (s : State) (k : Key) (m : ℕ) (x : Entry) →
+    proxy_sender s k m ≡ true → find s.cache k ≡ Some x → x.fixed ≡ true → x.mac ≡ m
+fixed_sender s k m x ok entry fixed = grind_qf
+
+pub reply_content : (s : State) (v : ℕ) (r : ProxyRule) (e : Event) (p : Packet) →
+    proxy_input e ≡ Some p → (proxy_step s v r e).1.kind ≡ 6 →
+    (proxy_step s v r e).1 ≡ proxy_reply e p
+reply_content s v r e p parsed sent = grind_qf
