@@ -1,4 +1,4 @@
-# v0.2.0 design
+# v0.3.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -18,6 +18,7 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | `decode` | Byte slice | Typed packet or a structural error |
 | `lookup` | State, key, time | Live MAC or miss |
 | `step` | State and event | Next state and one action |
+| `resolve` | State, one neighbor slot and event 10 | Next state, updated slot, action and retired packet IDs |
 
 The core owns no socket, clock, random generator, filesystem handle or global table. The simulator replays a trace through a separate executable linked to the same Rattler library. A Go model computes expectations independently. I/O framing and host behavior need their own tests.
 
@@ -90,13 +91,25 @@ Time is monotonic in milliseconds. A regressing event leaves state unchanged. Ot
 
 Assume TTL 30 ms and a trusted sender on interface 1, VLAN 10. At time 100 a valid local-target request creates a binding. At 110 a different MAC claiming that IP is rejected. Lookup on VLAN 20 misses. The VLAN 10 binding still hits at 129 and misses at 130 without a Tick. This trace exercises policy, isolation and the exact deadline.
 
+## Next-hop resolution
+
+Use `resolve` for active resolution. Initialize one `Slot` with the **remote** cache key and all other fields zero. Keep it across misses, successful lookups and timeouts. The host owns packet buffers, limits the number of slots and serializes calls within a VRF. Each slot retains at most one packet ID. With a host limit of N slots this permits up to N waiting packets. Reject new destinations at that limit. A slot is independent of cache eviction.
+
+1. Submit event 10 with the remote key, local MAC and 12 data bytes. Encode the local IPv4 address followed by a 64-bit ticket, both big-endian. Positive tickets increase strictly per key. Zero polls the current slot. A regressing timestamp, wrong key, invalid identity, self-target, bad size or repeated ticket rejects the call. Except for a possible clock advance this leaves the caller's state unchanged.
+2. On submission the newest ticket takes the place of any pending one. Discard the buffer named by a nonzero `replaced`. A cache hit at the supplied time returns action 1, the current MAC and `completed`. Deliver that buffer. Both retirement fields can be nonzero in one result. Action 3 leaves ownership of the rejected input with the caller.
+3. On a miss, including exact TTL expiry, request a fresh binding. Action 5 contains an ARP Request for the slot key. Pass it to `encode_frame` on the same VLAN. Enforce 1,000 ms from the last send, including after a hit or ticket replacement. An early poll yields action 0. One late poll sends at most one request. Continue polling while pending.
+4. Deliver incoming frames through `ethernet_step` with the **local** identity. Poll after processing the frame. Only a live permitted cache hit can supply a MAC. A hit at the timeout poll wins. No receive event can itself deliver a queued packet.
+5. After three unanswered transmissions and one more interval, polling returns action 2 and `completed`. Discard that packet. A new submission due at this point replaces the old ticket and starts another cycle. A miss at the largest representable time ends immediately. All other replacements retain the current retry budget. Late replies can refresh the cache but cannot revive retired tickets.
+
+This policy follows [RFC 1122 §2.3.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2) on stale entries, request limiting and retaining the newest unresolved packet. The three-attempt limit is a local choice. Timers require explicit polls. Keeping the same slot and a monotone clock is essential. Direct Request and Announce events are low-level packet constructors outside this limiter.
+
 ## HOP NOS Core boundary
 
 This is a proposed integration contract. No Core API or deployment has been verified.
 
 - **Ownership.** Core should supply a stable routing-instance identity, interface generation, ingress VLAN and local IPv4/MAC configuration. Keep a separate state per VRF. Reset scoped state before reusing an interface ID or moving it between VRFs.
 - **Ordering.** Give each state a single writer. Serialize network events, control-plane configuration and timers. Treat interface deletion, trust changes and local address changes as control-plane events. Never derive administrative privileges from packet contents.
-- **Forwarding.** Core retains routing, next-hop selection, packet ownership and transmission. The adapter translates outputs to neighbor updates, sends and conflict notifications. A miss is explicit. Pending-packet ownership and retries must be agreed before active resolution.
+- **Forwarding.** Core retains routing, next-hop selection, packet ownership and transmission. The adapter translates outputs to neighbor updates, sends and conflict notifications. Before enabling resolution, agree on the slot budget, timer delivery and cancellation of buffers when a generation ends.
 - **Recovery.** Start with empty dynamic state after restart. Reapply a validated configuration snapshot. Reject stale results from a superseded interface generation or configuration revision.
 - **Acceptance.** Compare replayed traces first. Shadow mode must suppress transmissions and neighbor writes. Change the active owner only after compatibility and rollback tests. Keep the existing owner available for rollback.
 
