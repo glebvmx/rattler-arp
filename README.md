@@ -4,7 +4,7 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
-**v0.1.0 is a research library.** It does not open a network interface. Ethernet framing, active retries, RFC 5227 address defense and integration with HOP NOS Core are [future work](ROADMAP.md).
+**v0.2.0 adds Ethernet II and single-tag 802.1Q framing.** It does not open a network interface. Active retries, RFC 5227 address defense and integration with HOP NOS Core are [future work](ROADMAP.md).
 
 ## Follow one binding
 
@@ -28,9 +28,11 @@ The second command skips worker-dependent tests unless `ARP_WORKER` is set. Thes
 With the [pinned toolchain and offline dependencies](PROOFS.md#reproduce-the-checks) configured, run from a clean checkout on Linux x86-64.
 
 ```sh
+export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
-go run ./cmd/arp-sim -trace simulator/sample.json
+go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
+go test -count=1 -run '^TestEthernet' -v ./simulator
 go run ./cmd/arp-sim -seed 826 -steps 100000
 ```
 
@@ -38,12 +40,13 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.1.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.2.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
 - `step(State, &Event) -> (State, Action)` consumes the previous state. Only the host performs I/O.
+- `ethernet_step` accepts frame events 7–9. Set the local interface, VLAN, IPv4 and MAC explicitly. `frame_payload` validates the link header before returning 28 bytes or an empty vector. `encode_frame` converts an outgoing packet and VLAN into a padded 60-byte frame without FCS. See the [frame boundary](DESIGN.md#ethernet-ii-adapter) and [example trace](simulator/sample-ethernet.json).
 - `lookup(&State, Key, u64) -> Option<u64>` checks time and policy immediately.
 
-The initial table uses linear scans. In the [paired run](benchmark/README.md), a last-row hit at 1,024 entries took about 508 ns in Rattler and 26 ns in the Go map. Account for table size when evaluating this version.
+The initial table uses linear scans. In the [v0.1.0 paired run](benchmark/README.md), a last-row hit at 1,024 entries took about 508 ns in Rattler and 26 ns in the Go map. Account for table size when evaluating this version.
 
 [Apache-2.0](LICENSE) · [Attribution](NOTICE) · [Engineering handoff](HANDOFF.md)

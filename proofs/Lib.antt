@@ -2,4 +2,5 @@ from Rattle.core.specs.Lemmas.Auto use with_elements
 from std.List use append-nil, append_assoc
 pub mod Codec
 pub mod Cache
+pub mod Ethernet
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)

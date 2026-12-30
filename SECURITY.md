@@ -17,9 +17,9 @@ Treat every ARP field as untrusted. A valid format establishes only that the mes
 | Static mapping | Network traffic cannot change a configured binding. A stale administrative binding can still direct traffic to the wrong peer. |
 | Expiry | The supplied time controls freshness. A bad clock can delay expiry or make entries disappear early. |
 | Resource pressure | Bound cache size, trace lengths and processing budgets. Flood control and pending-packet limits are explicit milestones. |
-| Frame metadata | The first codec sees only the ARP payload. It cannot validate the Ethernet source, tag provenance, destination or FCS. |
+| Frame metadata | The frame path checks source against SHA, destination and VID against local configuration. Tag provenance and FCS validation remain host responsibilities. Supplying payload-only events bypasses the frame checks. |
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.1.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.2.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
 
 ## Reporting a concern
 

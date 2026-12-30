@@ -1,4 +1,4 @@
-# v0.1.0 design
+# v0.2.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -39,7 +39,28 @@ Use the Ethernet/IPv4 specialization of [RFC 826](https://www.rfc-editor.org/rfc
 
 Gratuitous messages use ordinary opcodes with equal nonzero SPA and TPA. Generate announcements as requests with a zero THA. Accept either opcode for a refresh subject to policy. The adapter decides how to address the Ethernet frame. Full conflict detection and defense are deferred to [RFC 5227 work](ROADMAP.md).
 
-The decoder preserves all address octets. Learning imposes additional checks. Require nonzero individual sender and local MACs, and nonzero IPv4 sender and target values below 224.0.0.0. This initial address filter does not establish subnet ownership or routability. A zero-SPA probe can decode, but cannot populate the cache in v0.1.0.
+The decoder preserves all address octets. Learning imposes additional checks. Require nonzero individual sender and local MACs, and nonzero IPv4 sender and target values below 224.0.0.0. This initial address filter does not establish subnet ownership or routability. A zero-SPA probe can decode, but cannot populate the cache in v0.2.0.
+
+## Ethernet II adapter
+
+The host strips preamble, SFD and FCS before supplying bytes. It validates the FCS and handles checksum generation on transmit. The adapter never infers FCS presence from length. Captures without required padding are rejected. Restore hardware-stripped VLAN headers before using this API. The trusted host supplies the interface and the expected VLAN independently of the packet.
+
+| Ingress profile | Bytes without FCS | Required header | ARP byte range |
+| --- | --- | --- | --- |
+| Untagged | 60–1514 | EtherType 0x0806 and expected VLAN 65535 | [14, 42) |
+| Single tag | 60–1518 | TPID 0x8100, VID 0–4094 equal to expected VLAN, inner type 0x0806 | [18, 46) |
+
+Ingress ignores PCP and DEI. VID 0 is a priority tag. Reserved VID 4095, service tags and stacked tags fail. Padding after the 28-byte message is opaque. Source MAC must be a nonzero individual address equal to ARP SHA. A destination must be local or broadcast. For a unicast reply require the local MAC in THA. For a broadcast reply require equal SPA and TPA. The payload rules still apply, including rejection of a zero sender IP for learning.
+
+Use `ethernet_step` with the local key and MAC for these events.
+
+| Kind | Event | Data | Core event |
+| --- | --- | --- | --- |
+| 7 | FrameReceive | Complete frame | Receive with extracted payload or the empty rejection sentinel |
+| 8 | FrameRequest | Four network-order target IP octets | Request |
+| 9 | FrameAnnounce | Ignored | Announce |
+
+The adapter preserves time, key and MAC. Rejected frames go through the same clock and rejection rules as invalid ARP payloads. Pass any returned packet to `encode_frame` with the same configured VLAN. It broadcasts requests, unicasts replies to THA and generates a 60-byte buffer with zero PCP, DEI and padding. It never echoes untrusted trailing bytes. The worker returns the encoded frame for events 7–9. Existing payload events retain their original wire format.
 
 ## State and transition rules
 

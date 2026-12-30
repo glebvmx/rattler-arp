@@ -136,7 +136,7 @@ func TestClockAndExpiry(t *testing.T) {
 		peer:  {peerMAC, end - 10, false},
 		other: {otherMAC, 0, true},
 	}}
-	for kind := uint8(0); kind <= 6; kind++ {
+	for kind := uint8(0); kind <= 9; kind++ {
 		checkStep(t, s, Event{kind, end - 3, peer, peerMAC, nil}, Action{Kind: 3}, s.Cache)
 	}
 	checkStep(t, s, Event{Kind: 255, Now: end}, Action{Kind: 3}, s.Cache)
@@ -177,10 +177,12 @@ func TestValidation(t *testing.T) {
 		checkStep(t, s, Event{Kind: 1, Now: 1, Key: k}, Action{Kind: 2}, nil)
 	}
 	for _, mac := range []uint64{0, 0x010000000000, 0xffffffffffff, 1 << 48} {
-		for _, kind := range []uint8{2, 4, 5, 6} {
+		for _, kind := range []uint8{2, 4, 5, 6, 7, 8, 9} {
 			data := wire(t, receiveHex)
-			if kind == 4 {
+			if kind == 4 || kind == 8 {
 				data = wire(t, "c0000002")
+			} else if kind == 7 {
+				data = wire(t, taggedRequestHex)
 			}
 			checkStep(t, s, Event{kind, 1, local, mac, data}, reject, nil)
 		}
@@ -220,6 +222,9 @@ func TestLookupTickProperty(t *testing.T) {
 }
 
 func FuzzStep(f *testing.F) {
+	f.Add(uint8(7), uint64(10), uint64(10), false, wire(f, taggedRequestHex))
+	f.Add(uint8(8), uint64(10), uint64(10), true, wire(f, "c0000002"))
+	f.Add(uint8(9), uint64(10), uint64(10), true, []byte{})
 	f.Add(uint8(6), uint64(10), uint64(10), false, wire(f, receiveHex))
 	f.Add(uint8(6), uint64(4), uint64(20), true, wire(f, replyHex))
 	f.Add(uint8(4), uint64(7), uint64(0), false, wire(f, "c0000002"))
@@ -242,7 +247,15 @@ func FuzzStep(f *testing.F) {
 			t.Fatalf("invalid action %+v", a)
 		}
 		if a.Kind >= 5 {
-			p, err := Decode(a.Data)
+			payload := a.Data
+			if kind >= 7 {
+				if len(a.Data) != 60 {
+					t.Fatalf("outbound frame length %d", len(a.Data))
+				}
+				// The test endpoint always uses VLAN 10.
+				payload = a.Data[18:46]
+			}
+			p, err := Decode(payload)
 			if err != nil || p.SHA != localMAC || p.SPA != local.IP || (a.Kind == 6) != (p.Op == 2) {
 				t.Fatalf("invalid outbound packet %+v, %v", p, err)
 			}

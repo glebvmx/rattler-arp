@@ -1,0 +1,47 @@
+from RattleGenerated.Prelude use Bool, List, None, Some, [], eqb, false, length, refl, true, ℕ, ◌++◌, ◌≡◌, ◌<◌, ◌≤◌, ◌≢◌
+from Rattle.arp.specs use State, Event, Packet, frame_payload, permitted_frame, encapsulation, at, vid, body, mac, addressed, decode, adapt, ethernet_step, frame_ok, encode_frame, bytes, pad, ether_header
+from Rattle.core.specs.Sequences.Slice use between
+from native.List use lengths
+
+-- Accepted data is a single ARP payload, regardless of padding length.
+pub payload_length : (b : List ℕ) (m v : ℕ) → permitted_frame b m v ≡ true →
+    length (frame_payload b m v) ≡ 28
+payload_length b m v ok =
+    let lo : 60 ≤ length b = grind_qf in
+    rw ok (grind lengths)
+
+pub untagged : (b : List ℕ) (m : ℕ) → permitted_frame b m 65535 ≡ true →
+    (length b ≤ 1514) × (at b 12 ≡ 8) × (at b 13 ≡ 6) ×
+    (frame_payload b m 65535 ≡ between b 14 42)
+untagged b m ok = (grind_qf, grind_qf, grind_qf, rw ok refl)
+
+pub tagged : (b : List ℕ) (m v : ℕ) → v ≢ 65535 → permitted_frame b m v ≡ true →
+    (v < 4095) × (vid b ≡ v) × (length b ≤ 1518) ×
+    (at b 12 ≡ 129) × (at b 13 ≡ 0) × (at b 16 ≡ 8) × (at b 17 ≡ 6) ×
+    (frame_payload b m v ≡ between b 18 46)
+tagged b m v tag ok =
+    (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, rw ok grind_qf)
+
+pub sender : (b : List ℕ) (m v : ℕ) (p : Packet) →
+    permitted_frame b m v ≡ true → decode (body b v) ≡ Some p → mac b 6 ≡ p.sha
+sender b m v p ok rx = grind_qf
+
+pub normalized : (e : Event) → (adapt e).key ≡ e.key
+normalized e = grind_qf
+
+pub rejected_frame : (s : State) (e : Event) → e.kind ≡ 7 →
+    permitted_frame e.payload e.mac e.key.vlan ≡ false →
+    ((ethernet_step s e).1.kind ≡ 3) × ((ethernet_step s e).0.cache ≡ s.cache)
+rejected_frame s e rx bad = rw (rx, bad) (grind_qf, grind_qf)
+
+pub egress_size : (p : Packet) (v : ℕ) (b : List ℕ) → encode_frame p v ≡ Some b → length b ≡ 60
+egress_size p v b sent = grind lengths
+
+-- A successful payload decode cannot have come from the rejection sentinel.
+pub decoded_frame : (b : List ℕ) (m v : ℕ) (p : Packet) →
+    decode (frame_payload b m v) ≡ Some p →
+    (permitted_frame b m v ≡ true) × (addressed (mac b 0) (mac b 6) m p ≡ true)
+decoded_frame b m v p rx =
+    let ok : permitted_frame b m v ≡ true = grind_qf in
+    let parsed : decode (body b v) ≡ Some p = grind_qf in
+    (ok, grind_qf)

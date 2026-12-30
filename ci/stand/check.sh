@@ -6,6 +6,7 @@ export GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local
 : "${BAZEL_ROOT:?private Bazel output root}"
 : "${BAZEL_CACHE:?offline repository cache}"
 : "${LOG_DIR:?new evidence directory outside the checkout}"
+: "${EXPECTED_SHA:?full reviewed commit SHA required}"
 for path in "$RATTLE_ROOT" "$BAZEL_ROOT" "$BAZEL_CACHE" "$LOG_DIR"; do
     [[ "$path" == /* ]] || { echo 'Use absolute paths' >&2; exit 2; }
 done
@@ -17,11 +18,15 @@ check_pins() {
     test "$(go env GOVERSION)" = go1.27.5
 }
 check_pins
-if [[ -n ${EXPECTED_SHA:-} ]]; then
-    [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
-    test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-    test -z "$(git status --porcelain)"
-fi
+[[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+check_revision() {
+    local head changes
+    head=$(git rev-parse --verify HEAD)
+    test "$head" = "$EXPECTED_SHA"
+    changes=$(git status --porcelain)
+    test -z "$changes"
+}
+check_revision
 
 build() {
     bazel --ignore_all_rc_files --output_user_root="$BAZEL_ROOT" \
@@ -64,14 +69,23 @@ go test -count=1 -v ./... >"$LOG_DIR/tests.log" 2>&1 || {
     exit 1
 }
 if grep -q -- '--- SKIP:' "$LOG_DIR/tests.log"; then exit 1; fi
+# Require both peer exchanges even when all remaining tests pass.
+for vid in 65535 100; do
+    grep -Fq -- "--- PASS: TestEthernetPeers/vlan=$vid " "$LOG_DIR/tests.log" || {
+        echo "Missing Ethernet peer exchange for VLAN $vid" >&2
+        exit 1
+    }
+done
+sed -n 's/^.*: peer-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/peers.jsonl"
+test "$(wc -l < "$LOG_DIR/peers.jsonl")" -ge 8
 go run ./cmd/arp-sim -trace simulator/sample.json
+go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
     go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
 done
 check_pins
 check_proofs
-if [[ -n ${EXPECTED_SHA:-} ]]; then
-    test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-    test -z "$(git status --porcelain)"
-    echo "Verified $EXPECTED_SHA proofs=$(sha256sum ci/stand/proofs.sha256 | cut -d' ' -f1)"
-fi
+check_revision
+digest=$(sha256sum ci/stand/proofs.sha256 | cut -d' ' -f1)
+[[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+printf 'Verified %s proofs=%s\n' "$EXPECTED_SHA" "$digest" | tee "$LOG_DIR/verified"

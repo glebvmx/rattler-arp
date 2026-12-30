@@ -22,7 +22,7 @@ negative_controls() (
         fi
         echo "Rejected $name ($func)"
     }
-    reject P01 encode 's/a\[2\], a\[3\]/a[3], a[2]/'
+    reject P01 encode '1,100s/a\[2\], a\[3\]/a[3], a[2]/'
     reject P02 header 's/b\[0\] == 0/b[28] == 0/'
     reject P03 step 's/s.now = e.now;/s.now = 0;/'
     reject P04 install 's/next.push(v);/next.push(v); next.push(v);/'
@@ -31,5 +31,10 @@ negative_controls() (
     reject P07 allowed 's/if !s.strict {/if s.strict {/'
     reject P08 live 's/now - v.at < ttl/now - v.at <= ttl/'
     reject P09 same_link 's/a.iface == b.iface \&\& a.vlan == b.vlan/a.iface == b.iface/'
+    reject P10 frame_payload 's/b\[18\.\.46\]/b[18..45]/'
+    reject P11 encapsulation 's/b\[14\] % 16/b[14] % 8/'
+    reject P12 addressed 's/src == p.sha/src != p.sha/'
+    reject P13 encode_frame 's/0u8; 14/0u8; 13/'
+    reject P14 adapt 's/return Event { kind: 6/return Event { kind: 5/'
 )
 negative_controls

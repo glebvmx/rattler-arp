@@ -13,6 +13,9 @@ const (
 	eventRequest
 	eventAnnounce
 	eventReceive
+	eventFrameReceive
+	eventFrameRequest
+	eventFrameAnnounce
 )
 
 const (
@@ -68,7 +71,7 @@ func validMAC(mac uint64) bool {
 }
 
 func (k Key) valid() bool {
-	return k.Interface != 0 && (k.VLAN < 4095 || k.VLAN == 65535) && validIP(k.IP)
+	return k.Interface != 0 && validVLAN(k.VLAN) && validIP(k.IP)
 }
 
 func (s State) permitted(k Key, mac uint64) bool {
@@ -127,7 +130,15 @@ func (s *State) store(k Key, mac uint64, static bool) bool {
 	return true
 }
 
-func send(kind uint8, p Packet) Action {
+func (e Event) send(kind uint8, p Packet) Action {
+	switch e.Kind {
+	case eventFrameReceive, eventFrameRequest, eventFrameAnnounce:
+		frame, err := EncodeFrame(p, e.Key.VLAN)
+		if err != nil {
+			return Action{Kind: actionRejected}
+		}
+		return Action{Kind: kind, Data: frame}
+	}
 	b, err := Encode(p)
 	if err != nil {
 		return Action{Kind: actionRejected}
@@ -136,7 +147,13 @@ func send(kind uint8, p Packet) Action {
 }
 
 func (s *State) receive(e Event) Action {
-	p, err := Decode(e.Data)
+	var p Packet
+	var err error
+	if e.Kind == eventFrameReceive {
+		p, err = DecodeFrame(e.Data, e.MAC, e.Key.VLAN)
+	} else {
+		p, err = Decode(e.Data)
+	}
 	if err != nil || !validMAC(p.SHA) || !validIP(p.SPA) || !validIP(p.TPA) {
 		return Action{Kind: actionRejected}
 	}
@@ -164,7 +181,7 @@ func (s *State) receive(e Event) Action {
 		return Action{Kind: actionRejected}
 	}
 	if local && p.Op == arpRequest {
-		return send(actionSendReply, Packet{Op: arpReply, SHA: e.MAC, SPA: e.Key.IP, THA: p.SHA, TPA: p.SPA})
+		return e.send(actionSendReply, Packet{Op: arpReply, SHA: e.MAC, SPA: e.Key.IP, THA: p.SHA, TPA: p.SPA})
 	}
 	return Action{Kind: actionOK}
 }
@@ -213,7 +230,7 @@ func (s *State) apply(e Event) Action {
 		return Action{Kind: actionRejected}
 	}
 	switch e.Kind {
-	case eventRequest:
+	case eventRequest, eventFrameRequest:
 		if len(e.Data) != 4 {
 			return Action{Kind: actionRejected}
 		}
@@ -221,10 +238,10 @@ func (s *State) apply(e Event) Action {
 		if !validIP(target) {
 			return Action{Kind: actionRejected}
 		}
-		return send(actionSendRequest, Packet{Op: arpRequest, SHA: e.MAC, SPA: e.Key.IP, TPA: target})
-	case eventAnnounce:
-		return send(actionSendAnnouncement, Packet{Op: arpRequest, SHA: e.MAC, SPA: e.Key.IP, TPA: e.Key.IP})
-	case eventReceive:
+		return e.send(actionSendRequest, Packet{Op: arpRequest, SHA: e.MAC, SPA: e.Key.IP, TPA: target})
+	case eventAnnounce, eventFrameAnnounce:
+		return e.send(actionSendAnnouncement, Packet{Op: arpRequest, SHA: e.MAC, SPA: e.Key.IP, TPA: e.Key.IP})
+	case eventReceive, eventFrameReceive:
 		return s.receive(e)
 	default:
 		return Action{Kind: actionRejected}

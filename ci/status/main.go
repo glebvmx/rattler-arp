@@ -19,7 +19,7 @@ import (
 const (
 	repository = "https://api.github.com/repos/glebvmx/rattler-arp"
 	stand      = "rattler-arp/stand"
-	version    = "v0.1.0"
+	version    = "v0.2.0"
 )
 
 var (
@@ -112,7 +112,7 @@ func (a api) check(sha, want string) (bool, error) {
 
 // Count every dispatch, including failed, cancelled and still-running attempts.
 func (a api) history(sha, draftID, runID string) error {
-	title := "Package " + version + " draft " + draftID
+	prefix := "Package " + version + " draft "
 	seen := make(map[int64]bool)
 	found := false
 	total := -1
@@ -142,12 +142,12 @@ func (a api) history(sha, draftID, runID string) error {
 			}
 			seen[r.ID] = true
 			if strconv.FormatInt(r.ID, 10) == runID {
-				if r.Title != title || r.SHA != sha || r.Attempt != 1 {
+				if r.Title != prefix+draftID || r.SHA != sha || r.Attempt != 1 {
 					return errors.New("current dispatch does not match the reservation")
 				}
 				found = true
-			} else if r.Title == title {
-				return errors.New("another dispatch already used this draft")
+			} else if strings.HasPrefix(r.Title, prefix) {
+				return errors.New("another dispatch already claimed this version")
 			}
 		}
 		if len(seen) == total && found {

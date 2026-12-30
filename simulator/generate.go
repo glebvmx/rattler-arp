@@ -16,6 +16,9 @@ const (
 	request
 	announce
 	receive
+	frameReceive
+	frameRequest
+	frameAnnounce
 )
 
 // Hosts 1..8 use the documentation subnet 192.0.2.0/24. Host 1 is local.
@@ -43,16 +46,29 @@ func target(id uint8) []byte {
 	return binary.BigEndian.AppendUint32(nil, host(id).IP)
 }
 
-func packet(op, from, to uint8) []byte {
+func arpPacket(op, from, to uint8) oracle.Packet {
 	p := oracle.Packet{Op: op, SHA: mac(from), SPA: host(from).IP, TPA: host(to).IP}
 	if op == 2 && from != to {
 		p.THA = mac(to)
 	}
+	return p
+}
+
+func packet(op, from, to uint8) []byte {
+	p := arpPacket(op, from, to)
 	b, err := oracle.Encode(p)
 	if err != nil {
 		panic(fmt.Sprintf("invalid simulator packet %+v: %v", p, err))
 	}
 	return b[:]
+}
+
+func incomingFrame(op, from uint8, vlan uint16) []byte {
+	b, err := oracle.EncodeFrame(arpPacket(op, from, 1), vlan)
+	if err != nil {
+		panic(fmt.Sprintf("invalid simulator frame on VLAN %d: %v", vlan, err))
+	}
+	return b
 }
 
 // Generate begins with a stable boundary-case sequence, then explores state
@@ -211,22 +227,37 @@ func boundaryCases() []oracle.Event {
 	bad.Interface = 0
 	find(bad)
 	add(255, host(1), mac(1), nil)
+
+	now = 40
+	for _, i := range []int{0, 1} {
+		local := scope(host(1), i)
+		add(frameRequest, local, mac(1), target(2))
+		add(frameAnnounce, local, mac(1), nil)
+		add(frameReceive, local, mac(1), incomingFrame(1, 2, local.VLAN))
+		find(scope(host(2), i))
+	}
 	return events
 }
 
 func randomEvent(r *rand.Rand, now uint64) oracle.Event {
 	id := uint8(2 + r.IntN(7))
-	e := oracle.Event{Kind: uint8(r.IntN(13)), Now: now, Key: host(id)}
+	e := oracle.Event{Kind: uint8(r.IntN(16)), Now: now, Key: host(id)}
 	switch e.Kind {
 	case tick:
 		e.Key = oracle.Key{}
 	case lookup, removeStatic:
 	case configureStatic:
 		e.MAC = mac(id)
-	case request:
+	case request, frameRequest:
 		e.Key, e.MAC, e.Data = host(1), mac(1), target(id)
-	case announce:
+	case announce, frameAnnounce:
 		e.Key, e.MAC = host(1), mac(1)
+	case frameReceive:
+		e.Key, e.MAC = scope(host(1), r.IntN(5)), mac(1)
+		e.Data = incomingFrame(uint8(1+r.IntN(2)), id, e.Key.VLAN)
+		if r.IntN(3) == 0 {
+			e.Data[r.IntN(len(e.Data))] ^= 1 << r.IntN(8)
+		}
 	default:
 		e.Kind, e.Key, e.MAC = receive, host(1), mac(1)
 		op := uint8(1 + r.IntN(2))

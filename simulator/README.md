@@ -7,9 +7,11 @@ Use an absolute path so the Go fuzz test can find it from its package directory.
 export ARP_WORKER=/absolute/path/to/arp-worker
 go run ./cmd/arp-sim -worker "$ARP_WORKER" -seed 1 -steps 100000
 go run ./cmd/arp-sim -trace simulator/sample.json
+go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 go test ./simulator -count=1 -v
 go test ./simulator -run '^$' -fuzz '^FuzzWorker$' -fuzztime 30s -parallel 1
 go test ./simulator -run '^$' -fuzz '^FuzzCodecWorker$' -fuzztime 30s -parallel 1
+go test ./simulator -run '^$' -fuzz '^FuzzEthernet$' -fuzztime 30s -parallel 1
 ```
 
 The generated run splits its event budget evenly between permissive and strict
@@ -25,9 +27,11 @@ reproduce it. Each successful trace prints action counts in this order
 OK  Hit  Miss  Reject  Conflict  SendRequest  SendReply  SendAnnounce
 ```
 
-The worker tests skip when `ARP_WORKER` is unset. An empty or unusable path
-fails the tests. Use `-count=1` to rerun against a newly compiled executable
-at the same path.
+With `ARP_WORKER` unset, the Ethernet tests check `oracle.Step` against
+independent frame bytes and expected cache snapshots. Set `ARP_WORKER` to
+replay the same traces against Rattler as well. Worker-only tests skip when
+the variable is unset. An empty or unusable path fails the tests. Use
+`-count=1` to rerun against a newly compiled executable at the same path.
 
 `TestWorkerBoundaries` requires all eight actions under each policy. It covers
 stale time, static bindings, trust mismatches, gratuitous updates, sender
@@ -40,6 +44,43 @@ bytes. The worker returns a one-byte acceptance flag. On success it also
 returns the decoded opcode, SHA, SPA, THA and TPA as little-endian integers
 of widths 1, 8, 4, 8 and 4 bytes, followed by the 28 encoded network bytes.
 The test compares all fields and the re-encoded bytes independently.
+
+## Ethernet II
+
+The [Ethernet example](sample-ethernet.json) sends a request on VLAN 100,
+answers a trusted peer's request and announces the local address. It checks
+the peer binding before and after TTL expiration. The incoming frame sets
+PCP and DEI and uses nonzero padding. Outgoing frames are exactly 60 bytes
+with zero PCP, DEI and padding. Frame bytes exclude the FCS.
+
+Use the local `key` and `mac` for all three Ethernet events.
+
+| Kind | Event | Input `data` |
+| --- | --- | --- |
+| 7 | FrameReceive | A complete Ethernet II frame carrying ARP |
+| 8 | FrameRequest | Four target IPv4 bytes in network order |
+| 9 | FrameAnnounce | Ignored |
+
+FrameReceive accepts 60–1514 bytes untagged or 60–1518 with one 802.1Q
+tag (TPID 0x8100). The VID must match the local VLAN. VLAN 0 is a priority
+tag and 65535 denotes an untagged interface. The destination must be local
+or broadcast and the source must be a nonzero unicast address matching
+ARP SHA. A unicast reply must target the local MAC in THA. Broadcast
+replies require equal sender and target IPv4 addresses.
+
+`TestEthernetWorkerOutput` checks that replay compares even the last byte of
+frame padding. `FuzzEthernet` varies the input, policy and VLAN and checks
+that changing only incoming padding leaves the result unchanged.
+
+With `ARP_WORKER` set, `TestEthernetPeers` passes the worker's actual request
+and reply bytes between two strict peers, untagged and on VLAN 100. The batch
+worker reads to EOF, so the client replays its request before receiving the
+reply. Both peers check the binding just before and at TTL expiration.
+Changing the VID in either direction must leave the receiver's cache empty.
+Both traces then deliver an intact frame and verify successful learning.
+Verbose test output contains machine-readable peer records. In each stand
+record, `Trace` is the replay input and `Expected` holds the post-event clock,
+action and cache rows for each step.
 
 ## JSON input
 
