@@ -321,3 +321,99 @@ schedule s q e = let x = admit q s.now (ticket_id e.payload) in
 abbrev pub resolve : State → Slot → Event → State × Resolution
 resolve s q e = let next = record s { now = e.now } in
     cond (ltb e.now s.now) (s, rejected q) (next, schedule next q e)
+
+pub record Acd : Type 0 where
+  pub key : Key
+  pub mac : ℕ
+  pub phase : ℕ
+  pub at : ℕ
+  pub wait : ℕ
+  pub conflicts : ℕ
+  pub rate_at : ℕ
+  pub defended : Bool
+  pub defense_at : ℕ
+
+abbrev pub usable : Acd → Bool
+usable q = eqb q.phase 5 || eqb q.phase 6
+
+abbrev pub elapsed : ℕ → ℕ → ℕ → Bool
+elapsed t start d = leb start t && leb d (t - start)
+
+abbrev pub acd_reset : Acd → ℕ → Acd
+acd_reset q t = record q { phase = 0; at = t; wait = 0; defended = false; defense_at = 0 }
+
+abbrev pub acd_request : Acd → ℕ → Action
+acd_request q n = tx n (record { op = 1; sha = q.mac; spa = cond (eqb n 5) 0 q.key.ip;
+    tha = 0; tpa = q.key.ip })
+
+abbrev pub acd_timer : Acd → ℕ → ℕ → Acd × Action
+acd_timer q t j =
+    cond (eqb q.phase 0 || ltb 6 q.phase) (q, signal 3)
+    (cond (eqb q.phase 6 || not (elapsed t q.at q.wait)) (q, signal 0)
+     (record q { at = t; phase = q.phase + 1;
+        wait = cond (ltb q.phase 3) (1000 + j) (cond (eqb q.phase 5) 0 2000) },
+      acd_request q (cond (leb q.phase 3) 5 7)))
+
+abbrev pub acd_conflict : Acd → ℕ → Acd × Action
+acd_conflict q t =
+    let seen = record q { conflicts = cond (ltb q.conflicts 10) (q.conflicts + 1) q.conflicts; rate_at = t } in
+    cond (usable q && (not q.defended || elapsed t q.defense_at 10000))
+        (record seen { defended = true; defense_at = t }, acd_request q 9)
+        (acd_reset seen t, signal 4)
+
+abbrev pub acd_observe : Acd → ℕ → Bool → Packet → Bool → Acd × Action
+acd_observe q t strict p broadcast =
+    cond (eqb p.spa 0)
+        (cond (not (eqb p.op 1 && broadcast && eqb p.tpa q.key.ip)) (q, signal 3)
+        (cond (eqb p.sha q.mac) (q, signal 0)
+        (cond (not (usable q)) (acd_conflict q t)
+        (cond strict (q, signal 3)
+            (q, tx 6 (record { op = 2; sha = q.mac; spa = q.key.ip; tha = p.sha; tpa = 0 }))))))
+        (cond (eqb p.spa q.key.ip && (not (usable q) || not (eqb p.sha q.mac))) (acd_conflict q t)
+        (q, signal (cond (usable q) 8 0)))
+
+abbrev pub acd_packet : Acd → List ℕ → Option Packet
+acd_packet q b =
+    let bc = eqb (mac b 0) 281474976710655 in
+    cond (ltb 0 q.phase && leb q.phase 6 && leb 60 (length b) && encapsulation b q.key.vlan &&
+        (eqb (mac b 0) q.mac || bc))
+        (elim (decode (body b q.key.vlan)) [
+            None ↦ None | Some p ↦
+            cond (eqb (mac b 6) p.sha && mac_ok p.sha) (Some p) None ])
+        None
+
+abbrev pub acd_rx : Acd → ℕ → Bool → Bool → Option Packet → Acd × Action
+acd_rx q t strict bc None = (q, signal 3)
+acd_rx q t strict bc (Some p) = acd_observe q t strict p bc
+
+abbrev pub acd_frame : Acd → ℕ → Bool → List ℕ → Acd × Action
+acd_frame q t strict b = acd_rx q t strict (eqb (mac b 0) 281474976710655) (acd_packet q b)
+
+abbrev pub acd_start : Acd → Event → ℕ → Acd × Action
+acd_start q e j =
+    cond (not (eqb q.phase 0) || (leb 10 q.conflicts && not (elapsed e.now q.rate_at 60000)))
+        (q, signal 3)
+        (record (acd_reset q e.now) { key = e.key; phase = 1; rate_at = e.now; wait = j }, signal 0)
+
+abbrev pub scoped : Acd → Event → Bool
+scoped q e = valid e.key && mac_ok e.mac && eqb q.mac e.mac &&
+    link q.key e.key && (eqb e.kind 11 || eqb q.key.ip e.key.ip)
+
+abbrev pub jitter : Event → ℕ
+jitter e = of_big_endian [ at e.payload 0, at e.payload 1 ]
+
+abbrev pub acd_input : Acd → Event → Bool → Acd × Action
+acd_input q e strict =
+    cond (not (scoped q e)) (q, signal 3)
+    (cond (eqb e.kind 14 && eqb (length e.payload) 0) (acd_reset q e.now, signal 0)
+    (cond (eqb e.kind 7) (acd_frame q e.now strict e.payload)
+    (cond (eqb (length e.payload) 2 && leb (jitter e) 1000)
+        (cond (eqb e.kind 11) (acd_start q e (jitter e))
+        (cond (eqb e.kind 12) (acd_timer q e.now (jitter e)) (q, signal 3)))
+        (q, signal 3))))
+
+abbrev pub acd_step : State → Acd → Event → State × (Acd × Action)
+acd_step s q e = let r = acd_input q e s.strict in
+    let learned = ethernet_step s e in
+    cond (ltb e.now s.now) (s, (q, signal 3))
+    (cond (eqb r.1.kind 8) (learned.0, (r.0, learned.1)) (record s { now = e.now }, r))
