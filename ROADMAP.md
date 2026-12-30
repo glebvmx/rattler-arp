@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-v0.9.1 adds offline comparison to the v0.8.0 baseline. See the [verification record](PROOFS.md) and [offline acceptance record](#offline-acceptance). Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+v1.0.0 stabilizes the [Ethernet/IPv4 library](API.md). See the [RFC matrix, interoperability evidence and resource limits](CONFORMANCE.md) and [independent verification report](VERIFICATION.md). See the [verification record](PROOFS.md) and [offline acceptance record](#offline-acceptance). Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -52,7 +52,7 @@ The standalone [shadow adapter](CORE.md) and [synthetic E2E](simulator/README.md
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |
 | v0.9.0 | Validate the HOP NOS Core adapter contract with its owner. Cover per-VRF state, interface lifetimes, next-hop resolution, control-plane updates, telemetry and restart. | Replay sanitized Core traces through a standalone adapter. Compare actions in shadow mode before permitting packet transmission. Define rollback to the existing neighbor owner. |
-| v1.0.0 | Stabilize the production Ethernet/IPv4 profile and its public API | Publish an RFC requirement matrix, supported profiles, interoperability results, resource limits and an independent verification report. Require Core integration acceptance before claiming compatibility. |
+| v1.0.0 | Stabilize the [Ethernet/IPv4 API](API.md), including command admission and clock behavior. | [Profile matrix and limits](CONFORMANCE.md), [P53–P55](PROOFS.md#obligations), [peer and Linux replay](simulator/README.md#stable-ethernetipv4) and [independent review](VERIFICATION.md). Core integration acceptance is required before claiming live compatibility. |
 
 ### Offline acceptance
 

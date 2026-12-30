@@ -15,7 +15,7 @@ Run the [proof checks](../PROOFS.md) and end-to-end tests with `ARP_WORKER`
 on the stand for the exact candidate commit. Keep the stand logs and the
 manifest used for the run. Set `EXPECTED_SHA` to the reviewed commit. Retain
 `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`,
-`inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.log`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json` and the `verified` receipt alongside
+`inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.log`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json`, `ipv4.jsonl`, `ipv4.log` and the `verified` receipt alongside
 `tests.log`. After a passing run, the owner records a successful commit
 status through the approved direct-user channel. Use
 context `rattler-arp/stand` and description
@@ -27,6 +27,8 @@ printf 'proofs=%s\n' "$(sha256sum ci/stand/proofs.sha256 | cut -d ' ' -f 1)"
 ```
 
 The stand requires [isolated Linux peers](../simulator/README.md#linux-sessions) for untagged and VLAN 100 traffic. The [LAN renewal test](../CORE.md#lan-renewal-trace) must independently recreate the checked-in capture and pass CLI replay. Missing namespace support, missing peer observations and skipped tests fail the check.
+
+For the [stable profile](../API.md) retain all 19 replay records. The 18 synthetic records cover six peer cases and the last scenario compares five Ethernet actions against the normalized Linux exchange. Require exact regeneration of the LAN fixture. Check the expected action histogram for the v1 CLI example. A missing record or an unexpected success of a negative control fails the stand check.
 
 A separate job checks the latest status for this context and commit. It
 requires user `glebvmx` (40228716) and rejects bot or app attribution. The API
@@ -40,21 +42,21 @@ token for the lookup. Its build runs outside the checkout with modules, workspac
 and cgo disabled. Review reader and workflow changes together. When the reader
 changes, update its SHA-256 pin in the workflow after formatting and review.
 
-## One source archive for v0.9.1
+## One source archive for v1.0.0
 
-Before publishing v0.9.1, verify the contract and trace against the [owner-approved digests](../ROADMAP.md#offline-acceptance). Synthetic traces and the Linux reconstruction cannot establish live Core compatibility.
+Before publishing v1.0.0, verify the contract and trace against the [owner-approved digests](../ROADMAP.md#offline-acceptance). Synthetic traces and the Linux reconstruction cannot establish live Core compatibility.
 
 1. Verify the final `main` SHA and the stand result for that SHA. Check the
    package registry, releases, tags, CI history and outstanding jobs. Reuse
    any existing pinned archive. Record the version, source and changed inputs.
 2. Through the approved direct-user channel, `glebvmx` creates exactly one
-   release draft with `tag_name=v0.9.1`, `draft=true` and `target_commitish`
+   release draft with `tag_name=v1.0.0`, `draft=true` and `target_commitish`
    set to the full 40-character commit SHA. Leave its assets empty and the
    Git tag absent. Record the numeric release ID.
 3. As `glebvmx`, dispatch `ci.yml` **once** on `main` with `package=true`,
    `draft_id` set to that decimal ID, and optionally `stand_once=true`.
    Automatic runs and retries skip packaging. Any previous dispatch named
-   `Package v0.9.1 draft <ID>` blocks packaging this version, even for another
+   `Package v1.0.0 draft <ID>` blocks packaging this version, even for another
    draft ID or a cancelled or failed run. Preserve the run and reservation.
 4. Before archiving, the pinned reader checks the current run, dispatch
    history, draft and tag under the version's concurrency lock. It uses
@@ -63,9 +65,9 @@ Before publishing v0.9.1, verify the contract and trace against the [owner-appro
    also stops at the 1,000-result API limit. Reconcile any interruption with
    the run and reservation before taking further action.
 5. Record the exact source SHA, workflow run, artifact URL and the SHA-256
-   printed for `rattler-arp-0.9.1.tar.gz`. The package job also exposes the
+   printed for `rattler-arp-1.0.0.tar.gz`. The package job also exposes the
    digest, filename and commit in the `Source archive SHA-256` check annotation.
-   Download the single `rattler-arp-v0.9.1` artifact and verify the inner
+   Download the single `rattler-arp-v1.0.0` artifact and verify the inner
    tarball against that pin.
    The Actions download wrapper has its own digest. Retention is 90 days.
 6. Through the approved owner channel, tag the verified commit, publish the

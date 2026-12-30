@@ -27,7 +27,7 @@ negative_controls() (
     reject P03 step '/^pub fn step(/,/^}/s/s.now = e.now;/s.now = 0;/'
     reject P04 install 's/next.push(v);/next.push(v); next.push(v);/'
     reject P05 commit 's/if !fixed \&\& pinned/if fixed \&\& pinned/'
-    reject P06 apply 's/if !valid_key(e.key) {/if !valid_key(e.key) { s.cache = Vec::new();/'
+    reject P06 apply '/^fn apply(/,/^}/s/if !valid_key(e.key) {/if !valid_key(e.key) { s.cache = Vec::new();/'
     reject P07 allowed 's/if !s.strict {/if s.strict {/'
     reject P08 live 's/now - v.at < ttl/now - v.at <= ttl/'
     reject P09 same_link 's/a.iface == b.iface \&\& a.vlan == b.vlan/a.iface == b.iface/'
@@ -75,7 +75,7 @@ negative_controls() (
     reject P51 core_target '/^fn core_target(/,/^}/s/== q.local.ip/!= q.local.ip/'
     reject P52 core_data '/^fn core_data(/,/^}/s/e.mac == q.mac/e.mac != q.mac/'
     reject P53 ipv4_frame '/^fn ipv4_frame(/,/^}/s/>= 60/>= 59/'
-    reject P54 ipv4_envelope '/^fn ipv4_envelope(/,/^}/s/e.kind == 7/e.kind == 6/'
-    reject P55 ipv4_step '/^pub fn ipv4_step(/,/^}/s/signal(3)/signal(2)/'
+    reject P54 ipv4_envelope '/^fn ipv4_envelope(/,/^}/s/if e.kind == 7 {/if e.kind == 6 { return true; } if e.kind == 7 {/'
+    reject P55 ipv4_step '/^pub fn ipv4_step(/,/^}/s/ethernet_step(s, e)/step(s, e)/'
 )
 negative_controls

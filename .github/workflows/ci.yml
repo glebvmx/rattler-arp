@@ -50,7 +50,7 @@ jobs:
       - name: Check revision, documentation and formatting
         run: |
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
-          for path in README.md README.ru.md CORE.md API.md CONFORMANCE.md PROOFS.md LICENSE SECURITY.md ROADMAP.md DESIGN.md; do
+          for path in README.md README.ru.md CORE.md API.md CONFORMANCE.md VERIFICATION.md PROOFS.md LICENSE SECURITY.md ROADMAP.md DESIGN.md; do
             if [[ ! -f "$path" || ! -s "$path" || -L "$path" ]]; then
               echo "::error file=$path::Missing or empty document"
               exit 1

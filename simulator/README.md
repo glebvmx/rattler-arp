@@ -45,6 +45,18 @@ returns the decoded opcode, SHA, SPA, THA and TPA as little-endian integers
 of widths 1, 8, 4, 8 and 4 bytes, followed by the 28 encoded network bytes.
 The test compares all fields and the re-encoded bytes independently.
 
+## Stable Ethernet/IPv4
+
+```sh
+go run ./cmd/arp-sim -ipv4 -trace simulator/sample-ethernet.json
+go test ./simulator -count=1 -run '^TestIPv4' -v
+go test ./simulator -run '^$' -fuzz '^FuzzIPv4Worker$' -fuzztime 30s -parallel 1
+```
+
+The `-ipv4` flag requires `-trace`. It selects [RunIPv4](ipv4.go) and the worker's `--ipv4` mode. [IPv4Step](../oracle/ipv4.go) independently decides admission before applying the Go transition. The reader verifies the whole cache, action and time for every event and returns the worker's actions only after checking EOF and process exit. The sample intentionally contains an extra byte on event 9. The stable profile rejects this announcement while the lower-level mode below ignores the byte.
+
+[TestIPv4Peers](ipv4_peers_test.go) uses actual worker frames as peer inputs. It retains requests, admission and recovery phases for each combination of VID 0, VID 4094 or untagged traffic and permissive or strict policy. The three records per case include the replay inputs, Go action and cache snapshots, and actual worker actions. Recovery replays the earlier requester prefix. TestIPv4LinuxTrace projects the [independent LAN exchange](../CORE.md#lan-renewal-trace) onto five v1 actions. It omits the bind and uses Request and Lookup in place of submit and poll. The stand verifies all 19 records in `ipv4.jsonl` and checks the CLI histogram in `ipv4.log`.
+
 ## Ethernet II
 
 The [Ethernet example](sample-ethernet.json) sends a request on VLAN 100,

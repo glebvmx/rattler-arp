@@ -4,7 +4,9 @@
 
 Детерминированная библиотека Ethernet/IPv4 ARP. [Ядро Rattler](src/lib.rt) обрабатывает 28 байт ARP, ведёт кеш по интерфейсам и VLAN, ищет соседей и формирует пакеты. Контракты проверяет [AnTT](PROOFS.md). Независимая модель на Go сверяет поведение исполняемого файла на последовательностях событий.
 
-**В v0.9.1 входит [автономный адаптер для HOP NOS Core](CORE.md).** Он воспроизводит события по VRF и поколениям интерфейса, сверяет предлагаемые действия и завершение билетов с эталоном. Отправки кадров и записи в таблицу соседей нет. [Сквозные тесты](simulator/README.md#core-shadow-replay) проверяют перенос между VRF и перезапуск на синтетических данных. В [обезличенном сценарии продления аренды](CORE.md#lan-renewal-trace) эталоном служат ARP-кадры ядра Linux на изолированном стенде. Владелец [принял контракт и трассу для автономного этапа](ROADMAP.md#offline-acceptance). Интеграцию с работающим Core пока не проверяли.
+**В v1.0.0 закреплён [API Ethernet/IPv4](API.md).** Передайте `ipv4_step` предыдущее состояние и событие. Попытка передать вместо кадра только ARP-сообщение или неверно заполненную команду оставляет состояние и часы без изменений. Если событие прошло входную проверку, отказ из-за содержимого кадра или политики может продвинуть время, сохранив кеш. См. [матрицу требований RFC и ограничения](CONFORMANCE.md) и [отчёт независимого ревью](VERIFICATION.md).
+
+**[Автономный адаптер для HOP NOS Core](CORE.md).** Он воспроизводит события по VRF и поколениям интерфейса, сверяет предлагаемые действия и завершение билетов с эталоном. Отправки кадров и записи в таблицу соседей нет. [Сквозные тесты](simulator/README.md#core-shadow-replay) проверяют перенос между VRF и перезапуск на синтетических данных. В [обезличенном сценарии продления аренды](CORE.md#lan-renewal-trace) эталоном служат ARP-кадры ядра Linux на изолированном стенде. Владелец [принял контракт и трассу для автономного этапа](ROADMAP.md#offline-acceptance). Интеграцию с работающим Core пока не проверяли.
 
 **[Индекс кеша](DESIGN.md#indexed-cache).** Каждая из двух таблиц, кеш и доверенные привязки, вмещает до 4 096 записей. [AnTT проверяет](PROOFS.md#obligations) совпадение действий и состояния с исходной реализацией на любой конечной последовательности событий. [Сквозные тесты](simulator/README.md#indexed-cache) охватывают коллизии, истечение TTL и восстановление.
 
@@ -39,9 +41,9 @@ go test -count=1 ./...
 export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
-go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
+go run ./cmd/arp-sim -ipv4 -trace simulator/sample-ethernet.json
 go run ./cmd/arp-shadow < simulator/sample-core.json
-go test -count=1 -run '^Test(Ethernet|Resolver|ACD|Profile|Proxy|Inspection|Core)' -v ./simulator
+go test -count=1 -run '^Test(Ethernet|Resolver|ACD|Profile|Proxy|Inspection|Core|IPv4)' -v ./simulator
 go run ./cmd/arp-sim -seed 826 -steps 100000
 ```
 
@@ -49,8 +51,9 @@ go run ./cmd/arp-sim -seed 826 -steps 100000
 
 ## API
 
-Подключите модуль Bazel `rattler_arp` версии `0.9.1` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
+Подключите модуль Bazel `rattler_arp` версии `1.0.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
 
+- [`ipv4_step(State, &Event) -> (State, Action)`](API.md#canonical-events) — стабильный переход для кадров, поиска соседей и управления кешем. Ниже перечислены также низкоуровневые операции и дополнительные профили.
 - `decode` и `encode` работают с 28 байтами по [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html). Допустимость обучения проверяется отдельно.
 - `decode_profile` и `encode_profile` обрабатывают запрос и ответ с четырьмя адресами в виде массивов байтов. При длинах адресов 2 и 3 пакет занимает ровно 18 байт.
 - `proxy_step(State, u32, ProxyRule, &Event)` проверяет запрос Ethernet без изменения кеша. Адаптер передаёт актуальное решение маршрутизации и исключает широковещательные адреса.
