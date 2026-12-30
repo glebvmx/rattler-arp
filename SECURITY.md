@@ -23,7 +23,7 @@ The [resolver](DESIGN.md#next-hop-resolution) trusts the host to supply local id
 
 Strict mode allows sending a query before a binding exists. It prevents an unlisted answer from satisfying the lookup. An allowed cache update need not be a response to the specific request. An ARP reply carries no resolver ticket.
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.5.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.6.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
 
 ## Conflict detection
 
@@ -36,6 +36,16 @@ One detector assumes one local MAC on a link. A host with aliases, bridges or mu
 Allow only wire profiles configured by the host. A successful parse of opaque bytes says nothing about address validity on another network. Never choose a profile by copying the arriving header.
 
 Leave [Proxy ARP](DESIGN.md#proxy-arp) disabled unless the route owner explicitly authorizes an exact target on this ingress. Supply the correct state per VRF, use the actual physical interfaces and verify a current non-default route to the requested host. Exclude local addresses, directed broadcasts and non-forwardable destinations before setting `unicast`. The core cannot infer a subnet broadcast from a target alone. Discard stale decisions before transmit, particularly after interface reuse, route withdrawal or policy replacement. A stale or malicious rule can redirect traffic even with strict sender checks. Rate-limit responses at the host.
+
+## Inspection authority
+
+Use one authenticated control-plane writer with the authoritative DHCP snooping view of each port and VLAN. Only that writer may call `publish`. It must bind leases to the actual ingress circuit, compute absolute deadlines and persist a strictly increasing version per generation. [RFC 3046 §2.1](https://www.rfc-editor.org/rfc/rfc3046.html#section-2.1) describes the trust boundary for relay information. The ARP library consumes validated administrative inputs. It has no credentials or proof of their provenance.
+
+- Default to an untrusted port. Trust is explicit configuration of a single VRF, interface lifetime and VLAN. Never derive it from a frame or reuse the state when the link identity changes.
+- A newer malformed snapshot revokes all leases and purges dynamic cache rows, even though the action reports rejection. A writer with unauthorized access could cause denial of service. Serialize updates, retain the returned version, and use a higher version to recover.
+- If the feed is lost, fence traffic and publish an empty higher version before resuming untrusted inspection. Existing authorizations otherwise remain usable until their deadlines. On restart prevent replay of the old stream. A trusted port intentionally bypasses DHCP checks even when the feed is empty.
+- Keep raw payload, administrative and publication inputs inaccessible to network senders. A bare `lookup` checks cache TTL and strict policy only. Use the [inspected entry point](DESIGN.md#dynamic-arp-inspection) for all reads and receives on the protected state.
+- Set a frame budget per port and VLAN and bound aggregate work outside the library. This fixed-window policy counts admitted frames including malformed input. It does not bound adapter work, the number of ports, snapshot frequency or total CPU. Copying an authorized sender pair remains possible.
 
 ## Reporting a concern
 

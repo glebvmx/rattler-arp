@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.5.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.6.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -31,11 +31,14 @@ The [RFC 5227 profile](DESIGN.md#address-conflict-detection) adds explicit jitte
 
 [Explicit RFC 826 profiles](DESIGN.md#explicit-profiles) support variable address lengths. [Proxy ARP](DESIGN.md#proxy-arp) requires an enabled target rule and an eligible route. See [P25–P29](PROOFS.md#obligations) for size and authorization checks and the [peer exchanges](simulator/README.md#profiles-and-proxy-arp) for executable evidence.
 
-## v0.6.0–v1.0.0 — Inspection, Linux and HOP NOS Core
+## v0.6.0 — Dynamic ARP Inspection
+
+The [port inspector](DESIGN.md#dynamic-arp-inspection) consumes complete versioned DHCP tables. It checks leases at receive and lookup, invalidates old cache data, and limits admissions on trusted and untrusted ingress. See [publisher authority](SECURITY.md#inspection-authority), [P30–P36](PROOFS.md#obligations) and the [recovery traces](simulator/README.md#dynamic-arp-inspection).
+
+## v0.7.0–v1.0.0 — Linux and HOP NOS Core
 
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |
-| v0.6.0 | Dynamic ARP Inspection, trusted ingress ports, versioned DHCP bindings, invalidation and control-plane limits | Test stale leases, untrusted ingress, table replacement and fail-closed behavior. Document who can publish a binding. |
 | v0.7.0 | Linux adapter using AF_PACKET and Netlink, with link and address events | Compare against Linux neighbors in disposable namespaces with veth and VLANs. Cover interface deletion, ID reuse and restart. |
 | v0.8.0 | Scale the cache and bound CPU and memory use | Prove equivalence to the reference cache and compare p50/p99 latency, throughput and memory on identical workloads. |
 | v0.9.0 | Validate the HOP NOS Core adapter contract with its owner. Cover per-VRF state, interface lifetimes, next-hop resolution, control-plane updates, telemetry and restart. | Replay sanitized Core traces through a standalone adapter. Compare actions in shadow mode before permitting packet transmission. Define rollback to the existing neighbor owner. |
