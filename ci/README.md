@@ -42,7 +42,7 @@ changes, update its SHA-256 pin in the workflow after formatting and review.
 
 ## One source archive for v0.9.1
 
-The standalone adapter is a candidate. Before publishing v0.9.1, check the [Core acceptance evidence](../CORE.md#evidence-and-rollback) against the [roadmap](../ROADMAP.md). Synthetic traces and the Linux reconstruction cannot establish live Core compatibility.
+Before publishing v0.9.1, verify the contract and trace against the [owner-approved digests](../ROADMAP.md#offline-acceptance). Synthetic traces and the Linux reconstruction cannot establish live Core compatibility.
 
 1. Verify the final `main` SHA and the stand result for that SHA. Check the
    package registry, releases, tags, CI history and outstanding jobs. Reuse

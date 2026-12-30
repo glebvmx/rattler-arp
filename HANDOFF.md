@@ -4,7 +4,7 @@
 
 ## Current baseline
 
-The v0.9.1 candidate tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v0.9.1 tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
 
 Start with the [Ethernet sample trace](simulator/sample-ethernet.json). Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
 
@@ -19,7 +19,7 @@ Start with the [Ethernet sample trace](simulator/sample-ethernet.json). Verify t
 - Keep [proxy decisions](DESIGN.md#proxy-arp) separate from local replies. Source route eligibility and exact permissions from trusted configuration. Verify the proxy denial and recovery traces on both tagged and untagged ingress.
 - Pair each [inspector](DESIGN.md#dynamic-arp-inspection) with its own cache for a single VRF, interface lifetime and VLAN. Keep the version and budget across failed updates. A newer invalid snapshot revokes the previous leases. Replay all five inspection exchanges before changing the adapter.
 - Keep the [bounded Linux adapter](DESIGN.md#linux-sessions) in isolated namespaces. Retire its sockets and cache on link and IPv4 changes or loss of Netlink evidence. Test reused interface indices and restart on both VLAN paths.
-- HOP NOS Core remains an intended consumer. Confirm interface generation, VRF lifecycle, exclusive ownership and rollback before any live test. Run the [shadow adapter](CORE.md) only with approved offline data. The [milestone](ROADMAP.md) still requires owner agreement on the contract, coverage of the [sanitized reconstruction](CORE.md#lan-renewal-trace) and rollback. Request additional approved traces if the reconstruction is insufficient.
+- HOP NOS Core remains an intended consumer. Confirm interface generation, VRF lifecycle, exclusive ownership and rollback before any live test. Run the [shadow adapter](CORE.md) only with approved offline data. The owner [accepted](ROADMAP.md#offline-acceptance) the offline contract and [sanitized reconstruction](CORE.md#lan-renewal-trace). Keep live operations under the existing owner.
 
 ## Pinned references
 

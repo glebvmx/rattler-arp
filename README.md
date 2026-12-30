@@ -4,7 +4,7 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
-**The v0.9.1 candidate includes an [offline shadow adapter for HOP NOS Core](CORE.md).** Replay ordered events for separate VRFs and interface lifetimes. Compare proposed actions and ticket retirements with a supplied reference. The adapter has no send or neighbor-write path. [Synthetic peer tests](simulator/README.md#core-shadow-replay) cover moves and restart. A [sanitized LAN renewal trace](CORE.md#lan-renewal-trace) compares proposals with ARP frames observed on isolated Linux. Core acceptance is pending.
+**v0.9.1 includes an [offline shadow adapter for HOP NOS Core](CORE.md).** Replay ordered events for separate VRFs and interface lifetimes. Compare proposed actions and ticket retirements with a supplied reference. The adapter has no send or neighbor-write path. [Synthetic peer tests](simulator/README.md#core-shadow-replay) cover moves and restart. A [sanitized LAN renewal trace](CORE.md#lan-renewal-trace) compares proposals with ARP frames observed on isolated Linux. The owner [accepted the offline contract and trace](ROADMAP.md#offline-acceptance). Live integration remains unverified.
 
 **Optional [cache index](DESIGN.md#indexed-cache).** It supports up to 4,096 cache entries and 4,096 trusted bindings. [AnTT checks](PROOFS.md#obligations) that the index preserves reference actions and state across finite traces. [Peer exchanges](simulator/README.md#indexed-cache) exercise collisions, expiry and recovery.
 
