@@ -1,0 +1,8 @@
+rattler-arp
+Copyright 2026 Gleb Orlioglo (glebvmx)
+
+The Bazel proof target helper (ci/check.bzl) and initial dependency
+lockfile come from rattle-rnd, revision c7f364cad6d2a035d8598826878709864da002af,
+Copyright 2026 Gleb Orlioglo (glebvmx), Apache License 2.0.
+
+The Rattler toolchain is supplied separately.

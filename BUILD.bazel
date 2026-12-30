@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+load("//ci:check.bzl", "check_library")
+
+rattle_library(
+    name = "arp",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)
+
+check_library(
+    name = "proofs",
+    library = ":arp",
+)

@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.arp.crate.given use find-given, filter-given
+use Rattle.arp.specs as specs
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub find {𝓁} : find-given {𝓁, _}
+find = record {
+  loop-row = λ now. specs.find now.row-iterator now.k ≡ specs.find now.rows.now now.k;
+}
+
+abbrev pub filter {𝓁} : filter-given {𝓁, _}
+filter = record {
+  loop-row = λ now. now.kept ++ specs.filter now.row-iterator now.k now.mode now.now now.ttl
+    ≡ specs.filter now.rows.now now.k now.mode now.now now.ttl;
+}

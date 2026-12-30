@@ -1,0 +1,466 @@
+#![total]
+#![targets("x86_64-linux")]
+
+pub fn valid_ip(x: u32) -> bool
+    ensures { result ≡ specs.ip_ok x }
+{
+    x != 0 && x < 0xe0000000
+}
+
+use std::marker::Model;
+
+#[derive(Clone, Copy)]
+pub struct Packet {
+    pub op: u8,
+    pub sha: u64,
+    pub spa: u32,
+    pub tha: u64,
+    pub tpa: u32,
+}
+
+impl Model for Packet {
+    ghost Value = { specs.Packet };
+    ghost Packet = {
+        λ op sha spa tha tpa. record {
+            op = op;
+            sha = sha;
+            spa = spa;
+            tha = tha;
+            tpa = tpa;
+        }
+    };
+}
+
+fn operation(op: u8) -> bool
+    ensures { result ≡ specs.operation op }
+{
+    op == 1 || op == 2
+}
+
+/// Encode just the Ethernet/IPv4 ARP message, excluding Ethernet padding.
+pub fn encode(p: Packet) -> Option<[u8; 28]>
+    ensures { result ≡ specs.encode p }
+{
+    if !operation(p.op) || p.sha >= 281474976710656 || p.tha >= 281474976710656 {
+        return None;
+    }
+    let a = p.sha.to_be_bytes();
+    let b = p.spa.to_be_bytes();
+    let c = p.tha.to_be_bytes();
+    let d = p.tpa.to_be_bytes();
+    Some([
+        0, 1, 8, 0, 6, 4, 0, p.op,
+        a[2], a[3], a[4], a[5], a[6], a[7],
+        b[0], b[1], b[2], b[3],
+        c[2], c[3], c[4], c[5], c[6], c[7],
+        d[0], d[1], d[2], d[3],
+    ])
+}
+
+fn read_ip(b: &[u8], i: usize) -> u32
+    requires { i + 4 ≤ length b.now }
+    ensures { result ≡ specs.ip b.now i }
+{
+    u32::from_be_bytes([b[i], b[i+1], b[i+2], b[i+3]])
+}
+
+fn read_mac(b: &[u8], i: usize) -> u64
+    requires { i + 6 ≤ length b.now }
+    ensures { result ≡ specs.mac b.now i }
+{
+    u64::from_be_bytes([0, 0, b[i], b[i+1], b[i+2], b[i+3], b[i+4], b[i+5]])
+}
+
+fn header(b: &[u8]) -> bool
+    requires { length b.now ≡ 28 }
+    ensures { result ≡ specs.header b.now }
+{
+    b[0] == 0 && b[1] == 1 && b[2] == 8 && b[3] == 0 &&
+    b[4] == 6 && b[5] == 4 && b[6] == 0 && operation(b[7])
+}
+
+/// Structural decoding is independent of whether a sender can be learned.
+pub fn decode(b: &[u8]) -> Option<Packet>
+    ensures { result ≡ specs.decode b.now }
+{
+    if b.len() != 28 || !header(b) { return None; }
+    Some(Packet {
+        op: b[7], sha: read_mac(b, 8), spa: read_ip(b, 14),
+        tha: read_mac(b, 18), tpa: read_ip(b, 24),
+    })
+}
+
+#[derive(Clone, Copy)]
+pub struct Key {
+    pub iface: u32,
+    pub vlan: u16,
+    pub ip: u32,
+}
+
+impl Model for Key {
+    ghost Value = { specs.Key };
+    ghost Key = {
+        λ iface vlan ip. record {
+            iface = iface;
+            vlan = vlan;
+            ip = ip;
+        }
+    };
+}
+
+#[derive(Clone, Copy)]
+pub struct Entry {
+    pub key: Key,
+    pub mac: u64,
+    pub at: u64,
+    pub fixed: bool,
+}
+
+impl Model for Entry {
+    ghost Value = { specs.Entry };
+    ghost Entry = {
+        λ key mac at fixed. record {
+            key = key;
+            mac = mac;
+            at = at;
+            fixed = fixed;
+        }
+    };
+}
+
+#[derive(Drop)]
+pub struct State {
+    pub now: u64,
+    pub ttl: u64,
+    pub capacity: u32,
+    pub strict: bool,
+    pub cache: Vec<Entry>,
+    pub trusted: Vec<Entry>,
+}
+
+impl Model for State {
+    ghost Value = { specs.State };
+    ghost State = {
+        λ now ttl capacity strict cache trusted. record {
+            now = now;
+            ttl = ttl;
+            capacity = capacity;
+            strict = strict;
+            cache = cache;
+            trusted = trusted;
+        }
+    };
+}
+
+#[derive(Drop)]
+pub struct Event {
+    pub kind: u8,
+    pub now: u64,
+    pub key: Key,
+    pub mac: u64,
+    pub payload: Vec<u8>,
+}
+
+impl Model for Event {
+    ghost Value = { specs.Event };
+    ghost Event = {
+        λ kind now key mac payload. record {
+            kind = kind;
+            now = now;
+            key = key;
+            mac = mac;
+            payload = payload;
+        }
+    };
+}
+
+#[derive(Clone, Copy)]
+pub struct Action {
+    pub kind: u8,
+    pub mac: u64,
+    pub packet: Option<Packet>,
+}
+
+impl Model for Action {
+    ghost Value = { specs.Action };
+    ghost Action = {
+        λ kind mac packet. record {
+            kind = kind;
+            mac = mac;
+            packet = packet;
+        }
+    };
+}
+
+#[derive(Clone, Copy)]
+pub struct Plan {
+    pub ip: u32,
+    pub mac: u64,
+    pub action: Action,
+}
+
+impl Model for Plan {
+    ghost Value = { specs.Plan };
+    ghost Plan = {
+        λ ip mac action. record {
+            ip = ip;
+            mac = mac;
+            action = action;
+        }
+    };
+}
+
+fn same_link(a: Key, b: Key) -> bool
+    ensures { result ≡ specs.link a b }
+{
+    a.iface == b.iface && a.vlan == b.vlan
+}
+
+fn equal(a: Key, b: Key) -> bool
+    ensures { result ≡ specs.same a b }
+{
+    same_link(a, b) && a.ip == b.ip
+}
+
+fn valid_key(k: Key) -> bool
+    ensures { result ≡ specs.valid k }
+{
+    k.iface != 0 && (k.vlan < 4095 || k.vlan == 65535) && valid_ip(k.ip)
+}
+
+fn valid_mac(x: u64) -> bool
+    ensures { result ≡ specs.mac_ok x }
+{
+    x != 0 && x < 281474976710656 && (x / 1099511627776) % 2 == 0
+}
+
+fn live(v: Entry, now: u64, ttl: u64) -> bool
+    ensures { result ≡ specs.live v now ttl }
+{
+    v.fixed || (v.at <= now && now - v.at < ttl)
+}
+
+fn find(rows: &[Entry], k: Key) -> Option<Entry>
+    ensures { result ≡ specs.find rows.now k }
+{
+    for row in rows {
+        if equal(row.key, k) { return Some(*row); }
+    }
+    None
+}
+
+fn allowed(s: &State, k: Key, mac: u64) -> bool
+    ensures { result ≡ specs.allowed s.now k mac }
+{
+    if !s.strict { return true; }
+    match find(&s.trusted, k) {
+        None => false,
+        Some(row) => row.mac == mac,
+    }
+}
+
+/// An independent read never relies on a previous sweep.
+pub fn lookup(s: &State, k: Key, now: u64) -> Option<u64>
+    ensures { result ≡ specs.lookup s.now k now }
+{
+    if now < s.now || !valid_key(k) { return None; }
+    match find(&s.cache, k) {
+        None => None,
+        Some(v) => {
+            if live(v, now, s.ttl) && allowed(s, k, v.mac) { Some(v.mac) } else { None }
+        }
+    }
+}
+
+// Mode 0 sweeps globally, 1 removes one key, 2 reclaims only on its link.
+fn keep(v: Entry, k: Key, mode: u8, now: u64, ttl: u64) -> bool
+    ensures { result ≡ specs.keep v k mode now ttl }
+{
+    if mode == 1 { return !equal(v.key, k); }
+    (mode == 2 && !same_link(v.key, k)) || live(v, now, ttl)
+}
+
+fn filter(rows: &[Entry], k: Key, mode: u8, now: u64, ttl: u64) -> Vec<Entry>
+    ensures { result ≡ specs.filter rows.now k mode now ttl }
+{
+    let mut kept = Vec::new();
+    for row in rows {
+        if keep(*row, k, mode, now, ttl) { kept.push(*row); }
+    }
+    kept
+}
+
+fn signal(kind: u8) -> Action
+    ensures { result ≡ specs.signal kind }
+{
+    Action { kind, mac: 0, packet: None }
+}
+
+fn idle(a: Action) -> Plan
+    ensures { result ≡ specs.idle a }
+{
+    Plan { ip: 0, mac: 0, action: a }
+}
+
+fn tx(kind: u8, p: Packet) -> Action
+    ensures { result ≡ specs.tx kind p }
+{
+    Action { kind, mac: 0, packet: Some(p) }
+}
+
+fn on_link(k: Key, ip: u32) -> Key
+    ensures { result ≡ specs.on_link k ip }
+{
+    Key { iface: k.iface, vlan: k.vlan, ip }
+}
+
+fn request(e: &Event, target: u32, kind: u8) -> Plan
+    ensures { result ≡ specs.request e.now target kind }
+{
+    if !valid_ip(target) { return idle(signal(3)); }
+    idle(tx(kind, Packet { op: 1, sha: e.mac, spa: e.key.ip, tha: 0, tpa: target }))
+}
+
+fn active(s: &State, k: Key) -> bool
+    ensures { result ≡ specs.active s.now k }
+{
+    match find(&s.cache, k) {
+        None => false,
+        Some(v) => live(v, s.now, s.ttl),
+    }
+}
+
+fn answer(e: &Event, p: Packet) -> Action
+    ensures { result ≡ specs.answer e.now p }
+{
+    if p.op == 1 && p.tpa == e.key.ip {
+        return tx(6, Packet { op: 2, sha: e.mac, spa: e.key.ip, tha: p.sha, tpa: p.spa });
+    }
+    signal(0)
+}
+
+fn receive(s: &State, e: &Event, p: Packet) -> Plan
+    ensures { result ≡ specs.receive s.now e.now p }
+{
+    if !valid_mac(p.sha) || !valid_ip(p.spa) || !valid_ip(p.tpa) { return idle(signal(3)); }
+    if p.spa == e.key.ip {
+        if p.sha == e.mac { return idle(signal(3)); }
+        return idle(signal(4));
+    }
+    // RFC 826 merge rule. A foreign target may only refresh a live entry.
+    if p.tpa != e.key.ip && !active(s, on_link(e.key, p.spa)) { return idle(signal(3)); }
+    Plan { ip: p.spa, mac: p.sha, action: answer(e, p) }
+}
+
+fn network(s: &State, e: &Event) -> Plan
+    ensures { result ≡ specs.network s.now e.now }
+{
+    if e.kind == 4 && e.payload.len() == 4 {
+        return request(e, read_ip(&e.payload, 0), 5);
+    }
+    if e.kind == 5 { return request(e, e.key.ip, 7); }
+    if e.kind != 6 { return idle(signal(3)); }
+    match decode(&e.payload) {
+        None => idle(signal(3)),
+        Some(p) => receive(s, e, p),
+    }
+}
+
+fn query(s: &State, k: Key) -> Action
+    ensures { result ≡ specs.query s.now k }
+{
+    match lookup(s, k, s.now) {
+        None => signal(2),
+        Some(m) => Action { kind: 1, mac: m, packet: None },
+    }
+}
+
+fn propose(s: &State, e: &Event) -> Plan
+    ensures { result ≡ specs.propose s.now e.now }
+{
+    if e.kind == 1 { return idle(query(s, e.key)); }
+    if !valid_mac(e.mac) { return idle(signal(3)); }
+    if e.kind == 2 { return Plan { ip: e.key.ip, mac: e.mac, action: signal(0) }; }
+    network(s, e)
+}
+
+fn pinned(s: &State, k: Key) -> bool
+    ensures { result ≡ specs.pinned s.now k }
+{
+    match find(&s.cache, k) {
+        None => false,
+        Some(v) => v.fixed,
+    }
+}
+
+fn remove(mut s: State, k: Key) -> (State, Action)
+    ensures { result ≡ specs.remove s k }
+{
+    if !pinned(&s, k) { return (s, signal(3)); }
+    s.cache = filter(&s.cache, k, 1, s.now, s.ttl);
+    (s, signal(0))
+}
+
+fn room(s: &State, k: Key) -> Vec<Entry>
+    ensures { result ≡ specs.room s.now k }
+{
+    let other = filter(&s.cache, k, 1, s.now, s.ttl);
+    if other.len() >= s.capacity as usize {
+        return filter(&other, k, 2, s.now, s.ttl);
+    }
+    other
+}
+
+fn install(mut s: State, v: Entry, a: Action) -> (State, Action)
+    ensures { result ≡ specs.install s v a }
+{
+    let mut next = room(&s, v.key);
+    if next.len() >= s.capacity as usize { return (s, signal(3)); }
+    next.push(v);
+    s.cache = next;
+    (s, a)
+}
+
+fn commit(s: State, e: &Event, p: Plan) -> (State, Action)
+    ensures { result ≡ specs.commit s e.now p }
+{
+    // Only accepted learning and reply actions can write a binding.
+    if p.action.kind != 0 && p.action.kind != 6 { return (s, p.action); }
+    let k = on_link(e.key, p.ip);
+    if !allowed(&s, k, p.mac) { return (s, signal(3)); }
+    let fixed = e.kind == 2;
+    if !fixed && pinned(&s, k) {
+        match find(&s.cache, k) {
+            Some(old) => {
+                if old.mac != p.mac { return (s, signal(4)); }
+                return (s, p.action);
+            }
+            None => return (s, signal(3)),
+        }
+    }
+    if !fixed && s.ttl == 0 { return (s, signal(3)); }
+    let v = Entry { key: k, mac: p.mac, at: s.now, fixed };
+    install(s, v, p.action)
+}
+
+fn apply(mut s: State, e: &Event) -> (State, Action)
+    ensures { result ≡ specs.apply_event s e.now }
+{
+    if e.kind == 0 {
+        s.cache = filter(&s.cache, e.key, 0, s.now, s.ttl);
+        return (s, signal(0));
+    }
+    if !valid_key(e.key) { return (s, signal(3)); }
+    if e.kind == 3 { return remove(s, e.key); }
+    let p = propose(&s, e);
+    commit(s, e, p)
+}
+
+/// Pure, consuming transition. Rejection never sweeps or updates the cache.
+pub fn step(mut s: State, e: &Event) -> (State, Action)
+    ensures { result ≡ specs.step s e.now }
+{
+    if e.now < s.now { return (s, signal(3)); }
+    s.now = e.now;
+    apply(s, e)
+}

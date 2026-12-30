@@ -1,0 +1,326 @@
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.arp.specs use State, Event, Entry, Key, Plan, Action, same, link, live, keep, filter, allowed, find, pinned, lookup, visible, step, apply_event, commit, binding, room, install, on_link, propose, remove, signal, valid, existing, bytes, Packet, decode, receive
+from std.Path use ap, sym, ◌∙◌, subst
+from std.Logic use inl, inr
+from std.List use append-nil, append_assoc
+
+-- Equal input states and events imply equal *whole* results.
+pub deterministic : (s t : State) (e f : Event) (r q : State × Action) →
+    s ≡ t → e ≡ f → r ≡ step s e → q ≡ step t f → r ≡ q
+deterministic s t e f r q a b c d = c ∙ ap (λ z. step z e) a ∙ ap (step t) b ∙ sym d
+
+-- A hit is impossible at the deadline, even before Tick runs.
+pub expired_miss : (s : State) (k : Key) (t : ℕ) (v : Entry) →
+    find s.cache k ≡ Some v → v.fixed ≡ false → s.ttl ≤ t - v.at → lookup s k t ≡ None
+expired_miss s k t v hit dyn old = rw hit grind_qf
+
+-- Count physical records, including expired ones. A first-match query
+-- by itself cannot detect two entries carrying the same key.
+abbrev pub count : List Entry → Key → ℕ
+count [] k = 0
+count (x ∷ xs) k = cond (same x.key k) 1 0 + count xs k
+
+abbrev pub Unique : List Entry → Type 0
+Unique xs = (k : Key) → count xs k ≤ 1
+
+pub empty_unique : Unique []
+empty_unique k = omega
+
+pub count_add : (xs : List Entry) (k : Key) (v : Entry) →
+    count (xs ++ [ v ]) k ≡ count xs k + cond (same v.key k) 1 0
+count_add [] k v = omega
+count_add (x ∷ xs) k v = omega (count_add xs k v)
+
+pub count_le : (xs : List Entry) (k q : Key) (m t d : ℕ) →
+    count (filter xs k m t d) q ≤ count xs q
+count_le [] k q m t d = omega
+count_le (x ∷ xs) k q m t d = go (keep x k m t d) (count_le xs k q m t d)
+  where
+    go : (b : Bool) → count (filter xs k m t d) q ≤ count xs q → count (cond b [ x ] [] ++ filter xs k m t d) q ≤ count (x ∷ xs) q
+    go true ih = omega ih
+    go false ih = grind_qf ih
+
+pub erase_zero : (xs : List Entry) (k : Key) (t d : ℕ) → count (filter xs k 1 t d) k ≡ 0
+erase_zero [] k t d = refl
+erase_zero (x ∷ xs) k t d = go (same x.key k) refl (erase_zero xs k t d)
+  where
+    go : (b : Bool) → same x.key k ≡ b → count (filter xs k 1 t d) k ≡ 0 → count (cond (not b) [ x ] [] ++ filter xs k 1 t d) k ≡ 0
+    go true eq ih = ih
+    go false eq ih = grind_qf ih
+
+pub fresh_unique : (s : State) (v : Entry) → Unique s.cache → Unique (room s v.key ++ [ v ])
+fresh_unique s v ok q =
+    let rest = filter s.cache v.key 1 s.now s.ttl in
+    let n : count (room s v.key) q ≤ count rest q =
+          go (leb s.capacity (length rest)) rest in
+    let a : count rest q ≤ 1 = omega (ok q, count_le s.cache v.key q 1 s.now s.ttl) in
+    let b : same v.key q ≡ true → q ≡ v.key = λ h. grind_qf in
+    let z : same v.key q ≡ true → count rest q ≡ 0 =
+          λ h. ap (count rest) (b h) ∙ erase_zero s.cache v.key s.now s.ttl in
+    grind (count_add (room s v.key) q v, z)
+  where
+    go : (b : Bool) → (xs : List Entry) → count (cond b (filter xs v.key 2 s.now s.ttl) xs) q ≤ count xs q
+    go true xs = count_le xs v.key q 2 s.now s.ttl
+    go false xs = omega
+
+-- Every physical row must agree with the configured table when strict.
+abbrev pub consistent : State → List Entry → Bool
+consistent s [] = true
+consistent s (x ∷ xs) = allowed s x.key x.mac && consistent s xs
+
+pub filter_ok : (s : State) (xs : List Entry) (k : Key) (m t d : ℕ) →
+    consistent s xs ≡ true → consistent s (filter xs k m t d) ≡ true
+filter_ok s [] k m t d h = refl
+filter_ok s (x ∷ xs) k m t d h =
+    go (keep x k m t d) (filter_ok s xs k m t d grind_qf)
+  where
+    go : (b : Bool) → consistent s (filter xs k m t d) ≡ true →
+         consistent s (cond b [ x ] [] ++ filter xs k m t d) ≡ true
+    go true ih = grind_qf
+    go false ih = ih
+
+pub append_ok : (s : State) (xs : List Entry) (v : Entry) → consistent s xs ≡ true →
+    allowed s v.key v.mac ≡ true → consistent s (xs ++ [ v ]) ≡ true
+append_ok s [] v h a = grind_qf
+append_ok s (x ∷ xs) v h a = grind_qf (append_ok s xs v grind_qf a)
+
+-- Reason by the two outcomes of capacity pressure without exposing the policy
+-- that produced the entry.
+pub room_cases : (s : State) (k : Key) (P : List Entry → Type 0) →
+    P (filter s.cache k 1 s.now s.ttl) →
+    P (filter (filter s.cache k 1 s.now s.ttl) k 2 s.now s.ttl) →
+    P (room s k)
+room_cases s k P h j =
+    go (leb s.capacity (length (filter s.cache k 1 s.now s.ttl)))
+  where
+    go : (b : Bool) → P (cond b (filter (filter s.cache k 1 s.now s.ttl) k 2 s.now s.ttl)
+                                  (filter s.cache k 1 s.now s.ttl))
+    go true = j
+    go false = h
+
+pub room_ok : (s : State) (k : Key) → consistent s s.cache ≡ true → consistent s (room s k) ≡ true
+room_ok s k h =
+    let a = filter_ok s s.cache k 1 s.now s.ttl h in
+    room_cases s k (λ xs. consistent s xs ≡ true) a
+        (filter_ok s (filter s.cache k 1 s.now s.ttl) k 2 s.now s.ttl a)
+
+-- Filtering cannot lose a matching row whose own retention test succeeds.
+pub retained : (xs : List Entry) (k q : Key) (m t d : ℕ) (v : Entry) →
+    find xs q ≡ Some v → keep v k m t d ≡ true →
+    find (filter xs k m t d) q ≡ Some v
+retained [] k q m t d v h a = grind_qf
+retained (x ∷ xs) k q m t d v h a =
+    go (keep x k m t d) refl (retained xs k q m t d v)
+  where
+    go : (b : Bool) → keep x k m t d ≡ b →
+        (find xs q ≡ Some v → keep v k m t d ≡ true → find (filter xs k m t d) q ≡ Some v) →
+        find (cond b [ x ] [] ++ filter xs k m t d) q ≡ Some v
+    go true eq ih = grind_qf (ih, a, h)
+    go false eq ih = ih grind_qf a
+
+pub find_key : (xs : List Entry) (q : Key) (v : Entry) → find xs q ≡ Some v → v.key ≡ q
+find_key [] q v h = grind_qf
+find_key (x ∷ xs) q v h = grind (find_key xs q v)
+
+pub first_kept : (xs : List Entry) (q : Key) (v z : Entry) →
+    find xs q ≡ Some v → find (xs ++ [ z ]) q ≡ Some v
+first_kept [] q v z h = grind_qf
+first_kept (x ∷ xs) q v z h = grind (first_kept xs q v z)
+
+abbrev pub Statics : List Entry → List Entry → Type 0
+Statics xs ys = (q : Key) (v : Entry) → find xs q ≡ Some v → v.fixed ≡ true → find ys q ≡ Some v
+
+pub room_static : (s : State) (k : Key) → pinned s k ≡ false → Statics s.cache (room s k)
+room_static s k free q v hit fixed =
+    let other : same v.key k ≡ false = grind_qf (find_key s.cache q v hit) in
+    let a = retained s.cache k q 1 s.now s.ttl v hit grind_qf in
+    room_cases s k (λ xs. find xs q ≡ Some v) a
+        (retained (filter s.cache k 1 s.now s.ttl) k q 2 s.now s.ttl v a grind_qf)
+
+-- Project all physical rows on one ingress link, preserving order.
+abbrev pub segment : List Entry → Key → List Entry
+segment [] q = []
+segment (x ∷ xs) q = cond (link x.key q) [ x ] [] ++ segment xs q
+
+pub other_filter : (xs : List Entry) (k q : Key) (m t d : ℕ) →
+    link k q ≡ false → (m ≡ 1) ⊎ (m ≡ 2) →
+    segment (filter xs k m t d) q ≡ segment xs q
+other_filter [] k q m t d away mode = refl
+other_filter (x ∷ xs) k q m t d away mode =
+    go (keep x k m t d) refl (other_filter xs k q m t d away mode)
+  where
+    go : (b : Bool) → keep x k m t d ≡ b →
+        segment (filter xs k m t d) q ≡ segment xs q →
+        segment (cond b [ x ] [] ++ filter xs k m t d) q ≡ segment (x ∷ xs) q
+    go true eq ih = grind_qf
+    go false eq ih = let no : link x.key q ≡ false = grind in rw no ih
+
+pub other_append : (xs : List Entry) (v : Entry) (q : Key) → link v.key q ≡ false →
+    segment (xs ++ [ v ]) q ≡ segment xs q
+other_append [] v q away = rw away refl
+other_append (x ∷ xs) v q away = rw (other_append xs v q away) refl
+
+pub other_room : (s : State) (k q : Key) → link k q ≡ false → segment (room s k) q ≡ segment s.cache q
+other_room s k q away =
+    let a = other_filter s.cache k q 1 s.now s.ttl away (inl refl) in
+    room_cases s k (λ xs. segment xs q ≡ segment s.cache q) a
+        (other_filter (filter s.cache k 1 s.now s.ttl) k q 2 s.now s.ttl away (inr refl) ∙ a)
+
+-- A single postcondition for all transition branches. Clock advancement
+-- is deliberately orthogonal to whether a binding was committed.
+pub record Preserves (s : State) (e : Event) (r : State × Action) : Type 0 where
+    pub unique : Unique s.cache → Unique r.0.cache
+    pub policy : (r.0.strict ≡ s.strict) × (r.0.trusted ≡ s.trusted)
+    pub trusted : consistent s s.cache ≡ true → consistent r.0 r.0.cache ≡ true
+    pub static_rx : e.kind ≡ 6 → Statics s.cache r.0.cache
+    pub rejected : (r.1.kind ≡ 3) ⊎ (r.1.kind ≡ 4) → r.0.cache ≡ s.cache
+    pub isolated : e.kind ≢ 0 → (q : Key) → link e.key q ≡ false →
+        segment r.0.cache q ≡ segment s.cache q
+
+pub unchanged : (s : State) (e : Event) (a : Action) → Preserves s e (s, a)
+unchanged s e a = record {
+    unique = λ h. h; policy = (refl, refl); trusted = λ h. h;
+    static_rx = λ rx q v h f. h; rejected = λ h. refl; isolated = λ n q h. refl;
+}
+
+pub deleted : (s : State) (e : Event) (m : ℕ) → e.kind ≢ 6 →
+    (e.kind ≢ 0 → m ≡ 1) →
+    Preserves s e (record s { cache = filter s.cache e.key m s.now s.ttl }, signal 0)
+deleted s e m admin local = record {
+    unique = λ h q. omega (h q, count_le s.cache e.key q m s.now s.ttl);
+    policy = (refl, refl);
+    trusted = filter_ok s s.cache e.key m s.now s.ttl;
+    static_rx = λ h. absurd (admin h);
+    rejected = λ bad. grind;
+    isolated = λ n q away. other_filter s.cache e.key q m s.now s.ttl away (inl (local n));
+}
+
+pub written : (s : State) (e : Event) (p : Plan) →
+    allowed s (binding s e p).key p.mac ≡ true →
+    (e.kind ≡ 6 → pinned s (binding s e p).key ≡ false) →
+    (not (eqb p.action.kind 0) && not (eqb p.action.kind 6)) ≡ false →
+    Preserves s e (record s { cache = room s (binding s e p).key ++ [ binding s e p ] }, p.action)
+written s e p ok free accepted =
+    let v = binding s e p in
+    record {
+        unique = fresh_unique s v;
+        policy = (refl, refl);
+        trusted = λ h. append_ok s (room s v.key) v (room_ok s v.key h) ok;
+        static_rx = λ rx q z hit fixed. first_kept (room s v.key) q z v
+            (room_static s v.key (free rx) q z hit fixed);
+        rejected = λ bad. grind;
+        isolated = λ n q away. other_append (room s v.key) v q away ∙ other_room s v.key q away;
+    }
+
+pub split_result : (s : State) (e : Event) (c : Bool) {a b : State × Action} →
+    (c ≡ true → Preserves s e a) → (c ≡ false → Preserves s e b) →
+    Preserves s e (cond c a b)
+split_result s e true l r = l refl
+split_result s e false l r = r refl
+
+pub commit_preserves : (s : State) (e : Event) (p : Plan) → Preserves s e (commit s e p)
+commit_preserves s e p =
+    let v = binding s e p in
+    split_result s e (not (eqb p.action.kind 0) && not (eqb p.action.kind 6))
+        (λ _. unchanged s e p.action) (λ accepted.
+    split_result s e (not (allowed s v.key v.mac))
+        (λ _. unchanged s e (signal 3)) (λ permit.
+    split_result s e (not v.fixed && pinned s v.key)
+        (λ _. unchanged s e (existing s v.key p)) (λ free.
+    split_result s e (not v.fixed && eqb s.ttl 0)
+        (λ _. unchanged s e (signal 3)) (λ _.
+    split_result s e (leb s.capacity (length (room s v.key)))
+        (λ _. unchanged s e (signal 3))
+        (λ _. written s e p grind_qf (λ rx. grind_qf) accepted)))))
+
+pub actions_preserve : (s : State) (e : Event) → Preserves s e (apply_event s e)
+actions_preserve s e =
+    split_result s e (eqb e.kind 0)
+        (λ tick. deleted s e 0 grind_qf (λ nonzero. grind_qf)) (λ _.
+    split_result s e (not (valid e.key))
+        (λ _. unchanged s e (signal 3)) (λ _.
+    split_result s e (eqb e.kind 3)
+        (λ admin. split_result s e (pinned s e.key)
+            (λ _. deleted s e 1 grind_qf (λ _. refl))
+            (λ _. unchanged s e (signal 3)))
+        (λ _. commit_preserves s e (propose s e))))
+
+pub step_preserves : (s : State) (e : Event) → Preserves s e (step s e)
+step_preserves s e =
+    split_result s e (ltb e.now s.now)
+        (λ _. unchanged s e (signal 3))
+        (λ _. let h = actions_preserve (record s { now = e.now }) e in
+            record { unique = h.unique; policy = h.policy; trusted = h.trusted;
+                static_rx = h.static_rx; rejected = h.rejected; isolated = h.isolated })
+
+-- The inductive step composes for any finite replay, including invalid
+-- packets, old timestamps, and administrative events.
+abbrev pub replay : State → List Event → State
+replay s [] = s
+replay s (e ∷ es) = replay (step s e).0 es
+
+abbrev pub WellFormed : State → Type 0
+WellFormed s = Unique s.cache × (consistent s s.cache ≡ true)
+
+pub initial : (s : State) → s.cache ≡ [] → WellFormed s
+initial s empty = rw empty (empty_unique, refl)
+
+pub replay_preserves : (s : State) (es : List Event) → WellFormed s → WellFormed (replay s es)
+replay_preserves s [] h = h
+replay_preserves s (e ∷ es) h =
+    let law = step_preserves s e in
+    replay_preserves (step s e).0 es (law.unique h.0, law.trusted h.1)
+
+-- In strict mode a returned MAC must be the one in the scoped allowlist.
+pub trusted_hit : (s : State) (k : Key) (t m : ℕ) → s.strict ≡ true →
+    lookup s k t ≡ Some m → allowed s k m ≡ true
+trusted_hit s k t m strict hit =
+    go (find s.cache k) refl
+  where
+    go : (o : Option Entry) → find s.cache k ≡ o → allowed s k m ≡ true
+    go None eq = grind_qf
+    go (Some v) eq = grind_qf
+
+pub clock_guard : (s : State) (e : Event) → e.now < s.now → step s e ≡ (s, signal 3)
+clock_guard s e old = grind_qf only old
+
+-- This covers refreshes and replies even when no cache entry changes.
+pub deny_unbound : (s : State) (e : Event) (p : Plan) →
+    allowed s (binding s e p).key p.mac ≡ false →
+    (commit s e p).1.kind ≢ 0 × (commit s e p).1.kind ≢ 6
+deny_unbound s e p deny = (grind_qf, grind_qf)
+
+pub strict_receive : (s : State) (e : Event) (p : Packet) →
+    e.kind ≡ 6 → decode e.payload ≡ Some p →
+    allowed s (on_link e.key p.spa) p.sha ≡ false →
+    ((step s e).1.kind ≡ 3) ⊎ ((step s e).1.kind ≡ 4)
+strict_receive s e p rx parsed deny = rw (rx, parsed) grind_qf
+
+-- Concrete witnesses ensure that successful receive, exact TTL expiry
+-- and fail-closed strict behavior remain reachable.
+abbrev peer : Key
+peer = record { iface = 1; vlan = 10; ip = 3221225986 }
+
+abbrev local_key : Key
+local_key = record peer { ip = 3221225985 }
+
+abbrev trusted_peer : Entry
+trusted_peer = record { key = peer; mac = 2199023255554; at = 0; fixed = true }
+
+abbrev start : State
+start = record {
+    now = 0; ttl = 30; capacity = 4; strict = true; cache = []; trusted = [ trusted_peer ];
+}
+
+abbrev arrival : Event
+arrival = record {
+    kind = 6; now = 100; key = local_key; mac = 2199023255553;
+    payload = [ 0, 1, 8, 0, 6, 4, 0, 1, 2, 0, 0, 0, 0, 2, 192, 0, 2, 2,
+        0, 0, 0, 0, 0, 0, 192, 0, 2, 1 ];
+}
+
+learning_witness : (step start arrival).1.kind ≡ 6 ×
+    lookup (step start arrival).0 peer 129 ≡ Some 2199023255554 ×
+    lookup (step start arrival).0 peer 130 ≡ None ×
+    (step (record start { trusted = [] }) arrival).1.kind ≡ 3
+learning_witness = (refl, refl, refl, refl)

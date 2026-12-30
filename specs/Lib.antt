@@ -1,0 +1,211 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true,
+    ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌>◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≥◌, ◌⊎◌
+from native.List use get_or
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+
+abbrev pub ip_ok : ℕ → Bool
+ip_ok x = ltb 0 x && ltb x 3758096384
+
+
+pub record Packet : Type 0 where
+  pub op : ℕ
+  pub sha : ℕ
+  pub spa : ℕ
+  pub tha : ℕ
+  pub tpa : ℕ
+
+abbrev pub operation : ℕ → Bool
+operation op = eqb op 1 || eqb op 2
+
+abbrev pub wire_ok : Packet → Bool
+wire_ok p = operation p.op && ltb p.sha 281474976710656 && ltb p.tha 281474976710656
+
+abbrev pub bytes : Packet → List ℕ
+bytes p = [ 0, 1, 8, 0, 6, 4, 0, p.op ] ++ big_endian 6 p.sha ++ big_endian 4 p.spa
+    ++ big_endian 6 p.tha ++ big_endian 4 p.tpa
+
+abbrev pub encode : Packet → Option (List ℕ)
+encode p = cond (wire_ok p) (Some (bytes p)) None
+
+abbrev pub at : List ℕ → ℕ → ℕ
+at b i = get_or b i 0
+
+abbrev pub ip : List ℕ → ℕ → ℕ
+ip b i = of_big_endian [ at b i, at b (i + 1), at b (i + 2), at b (i + 3) ]
+
+abbrev pub mac : List ℕ → ℕ → ℕ
+mac b i = of_big_endian [ 0, 0, at b i, at b (i + 1), at b (i + 2),
+    at b (i + 3), at b (i + 4), at b (i + 5) ]
+
+abbrev pub header : List ℕ → Bool
+header b = eqb (at b 0) 0 && eqb (at b 1) 1 && eqb (at b 2) 8 && eqb (at b 3) 0 &&
+    eqb (at b 4) 6 && eqb (at b 5) 4 && eqb (at b 6) 0 && operation (at b 7)
+
+abbrev pub unpack : List ℕ → Packet
+unpack b = record {
+  op = at b 7; sha = mac b 8; spa = ip b 14; tha = mac b 18; tpa = ip b 24;
+}
+
+abbrev pub decode : List ℕ → Option Packet
+decode b = cond (eqb (length b) 28 && header b) (Some (unpack b)) None
+
+pub record Key : Type 0 where
+  pub iface : ℕ
+  pub vlan : ℕ
+  pub ip : ℕ
+
+pub record Entry : Type 0 where
+  pub key : Key
+  pub mac : ℕ
+  pub at : ℕ
+  pub fixed : Bool
+
+pub record State : Type 0 where
+  pub now : ℕ
+  pub ttl : ℕ
+  pub capacity : ℕ
+  pub strict : Bool
+  pub cache : List Entry
+  pub trusted : List Entry
+
+pub record Event : Type 0 where
+  pub kind : ℕ
+  pub now : ℕ
+  pub key : Key
+  pub mac : ℕ
+  pub payload : List ℕ
+
+pub record Action : Type 0 where
+  pub kind : ℕ
+  pub mac : ℕ
+  pub packet : Option Packet
+
+pub record Plan : Type 0 where
+  pub ip : ℕ
+  pub mac : ℕ
+  pub action : Action
+
+abbrev pub link : Key → Key → Bool
+link a b = eqb a.iface b.iface && eqb a.vlan b.vlan
+
+abbrev pub same : Key → Key → Bool
+same a b = link a b && eqb a.ip b.ip
+
+abbrev pub valid : Key → Bool
+valid k = not (eqb k.iface 0) && (ltb k.vlan 4095 || eqb k.vlan 65535) && ip_ok k.ip
+
+abbrev pub mac_ok : ℕ → Bool
+mac_ok m = not (eqb m 0) && ltb m 281474976710656 && eqb (m / 1099511627776 % 2) 0
+
+abbrev pub live : Entry → ℕ → ℕ → Bool
+live v t ttl = v.fixed || (leb v.at t && ltb (t - v.at) ttl)
+
+abbrev pub find : List Entry → Key → Option Entry
+find [] k = None
+find (x ∷ xs) k = cond (same x.key k) (Some x) (find xs k)
+
+abbrev pub allowed : State → Key → ℕ → Bool
+allowed s k m = not s.strict || elim (find s.trusted k) [ None ↦ false | Some x ↦ eqb x.mac m ]
+
+abbrev pub visible : State → Key → ℕ → Option Entry → Option ℕ
+visible s k t None = None
+visible s k t (Some x) = cond (live x t s.ttl && allowed s k x.mac) (Some x.mac) None
+
+abbrev pub lookup : State → Key → ℕ → Option ℕ
+lookup s k t = cond (ltb t s.now || not (valid k)) None (visible s k t (find s.cache k))
+
+abbrev pub keep : Entry → Key → ℕ → ℕ → ℕ → Bool
+keep x k mode t ttl = cond (eqb mode 1) (not (same x.key k))
+    ((eqb mode 2 && not (link x.key k)) || live x t ttl)
+
+abbrev pub filter : List Entry → Key → ℕ → ℕ → ℕ → List Entry
+filter [] k mode t ttl = []
+filter (x ∷ xs) k mode t ttl = cond (keep x k mode t ttl) [ x ] [] ++ filter xs k mode t ttl
+
+abbrev pub signal : ℕ → Action
+signal n = record { kind = n; mac = 0; packet = None }
+
+abbrev pub tx : ℕ → Packet → Action
+tx n p = record { kind = n; mac = 0; packet = Some p }
+
+abbrev pub idle : Action → Plan
+idle a = record { ip = 0; mac = 0; action = a }
+
+abbrev pub on_link : Key → ℕ → Key
+on_link k i = record k { ip = i }
+
+abbrev pub request : Event → ℕ → ℕ → Plan
+request e target n = cond (ip_ok target)
+    (idle (tx n (record { op = 1; sha = e.mac; spa = e.key.ip; tha = 0; tpa = target })))
+    (idle (signal 3))
+
+abbrev pub active : State → Key → Bool
+active s k = elim (find s.cache k) [ None ↦ false | Some v ↦ live v s.now s.ttl ]
+
+abbrev pub answer : Event → Packet → Action
+answer e p = cond (eqb p.op 1 && eqb p.tpa e.key.ip)
+    (tx 6 (record { op = 2; sha = e.mac; spa = e.key.ip; tha = p.sha; tpa = p.spa })) (signal 0)
+
+abbrev pub receive : State → Event → Packet → Plan
+receive s e p = cond (not (mac_ok p.sha) || not (ip_ok p.spa) || not (ip_ok p.tpa)) (idle (signal 3))
+    (cond (eqb p.spa e.key.ip) (cond (eqb p.sha e.mac) (idle (signal 3)) (idle (signal 4)))
+    (cond (not (eqb p.tpa e.key.ip) && not (active s (on_link e.key p.spa))) (idle (signal 3))
+    (record { ip = p.spa; mac = p.sha; action = answer e p })))
+
+abbrev pub network : State → Event → Plan
+network s e = cond (eqb e.kind 4 && eqb (length e.payload) 4) (request e (ip e.payload 0) 5)
+    (cond (eqb e.kind 5) (request e e.key.ip 7)
+    (cond (eqb e.kind 6) (elim (decode e.payload) [ None ↦ idle (signal 3) | Some p ↦ receive s e p ])
+    (idle (signal 3))))
+
+abbrev pub query : State → Key → Action
+query s k = elim (lookup s k s.now) [
+    None ↦ signal 2 | Some m ↦ record { kind = 1; mac = m; packet = None } ]
+
+abbrev pub propose : State → Event → Plan
+propose s e = cond (eqb e.kind 1) (idle (query s e.key))
+    (cond (not (mac_ok e.mac)) (idle (signal 3))
+    (cond (eqb e.kind 2) (record { ip = e.key.ip; mac = e.mac; action = signal 0 })
+    (network s e)))
+
+abbrev pub pinned : State → Key → Bool
+pinned s k = elim (find s.cache k) [ None ↦ false | Some v ↦ v.fixed ]
+
+abbrev pub remove : State → Key → State × Action
+remove s k = cond (pinned s k)
+    (record s { cache = filter s.cache k 1 s.now s.ttl }, signal 0) (s, signal 3)
+
+abbrev pub room : State → Key → List Entry
+room s k = let rest = filter s.cache k 1 s.now s.ttl in
+    cond (leb s.capacity (length rest)) (filter rest k 2 s.now s.ttl) rest
+
+abbrev pub install : State → Entry → Action → State × Action
+install s v a = cond (leb s.capacity (length (room s v.key))) (s, signal 3)
+    (record s { cache = room s v.key ++ [ v ] }, a)
+
+abbrev pub existing : State → Key → Plan → Action
+existing s k p = elim (find s.cache k) [
+    None ↦ signal 3 | Some x ↦ cond (eqb x.mac p.mac) p.action (signal 4) ]
+
+abbrev pub binding : State → Event → Plan → Entry
+binding s e p = record {
+    key = on_link e.key p.ip; mac = p.mac; at = s.now; fixed = eqb e.kind 2;
+}
+
+abbrev pub commit : State → Event → Plan → State × Action
+commit s e p = let v = binding s e p in
+    cond (not (eqb p.action.kind 0) && not (eqb p.action.kind 6)) (s, p.action)
+    (cond (not (allowed s v.key v.mac)) (s, signal 3)
+    (cond (not v.fixed && pinned s v.key) (s, existing s v.key p)
+    (cond (not v.fixed && eqb s.ttl 0) (s, signal 3)
+    (install s v p.action))))
+
+abbrev pub apply_event : State → Event → State × Action
+apply_event s e = cond (eqb e.kind 0)
+    (record s { cache = filter s.cache e.key 0 s.now s.ttl }, signal 0)
+    (cond (not (valid e.key)) (s, signal 3)
+    (cond (eqb e.kind 3) (remove s e.key) (commit s e (propose s e))))
+
+abbrev pub step : State → Event → State × Action
+step s e = cond (ltb e.now s.now) (s, signal 3) (apply_event (record s { now = e.now }) e)
