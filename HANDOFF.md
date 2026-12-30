@@ -4,19 +4,20 @@
 
 ## Current baseline
 
-The v0.4.1 source tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v0.5.0 source tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
 
 Start with the [Ethernet sample trace](simulator/sample-ethernet.json). Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
 
 ## Decisions to preserve
 
-- The payload boundary is exactly 28 bytes. Ethernet events carry a full frame without FCS and require a matching ingress VLAN. The host supplies interface, VLAN, local identity, policy and monotonically advancing event time.
+- The Ethernet/IPv4 payload boundary is exactly 28 bytes. Keep opaque profiles separate. Ethernet events carry a full frame without FCS and require a matching ingress VLAN. The host supplies interface, VLAN, local identity, policy and monotonically advancing event time.
 - A strict binding must match interface, VLAN, IP and MAC. Only the control plane may configure static entries. Each routing instance owns its state.
 - The clock can advance on a rejected receive, while the cache remains unchanged. Global Tick is the only cross-segment sweep.
 - The independent Go oracle uses a map. The Rattler implementation scans a vector. Prioritize verified lookup equivalence before optimizing the table.
 - Keep one [resolver slot](DESIGN.md#next-hop-resolution) per key. Serialize admission, receive and polling. Releasing a packet must preserve the rate limiter and ticket counter. Verify all three resolver peer scenarios and retain the input and result traces.
 - Use the [conflict detector](DESIGN.md#address-conflict-detection) before enabling a local address. The adapter must service timers and transmit successful actions. It owns cache invalidation on link changes. Preserve the stored conflict count across candidates.
-- HOP NOS Core remains an intended consumer. Confirm interface generation, VRF lifecycle, exclusive ownership and rollback before any live test. The next protocol milestone is [explicit ARP profiles and Proxy ARP](ROADMAP.md).
+- Keep [proxy decisions](DESIGN.md#proxy-arp) separate from local replies. Source route eligibility and exact permissions from trusted configuration. Verify the proxy denial and recovery traces on both tagged and untagged ingress.
+- HOP NOS Core remains an intended consumer. Confirm interface generation, VRF lifecycle, exclusive ownership and rollback before any live test. The next protocol milestone is [Dynamic ARP Inspection](ROADMAP.md).
 
 ## Pinned references
 

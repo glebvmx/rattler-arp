@@ -1,4 +1,4 @@
-# v0.4.1 design
+# v0.5.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -16,6 +16,8 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | --- | --- | --- |
 | `encode` | Typed packet | 28 bytes or a structural error |
 | `decode` | Byte slice | Typed packet or a structural error |
+| `decode_profile`, `encode_profile` | Selected profile and raw payload or four addresses with opcode | Exact decoded fields or unpadded bytes, or a structural error |
+| `proxy_step` | State, VRF, one permission and Ethernet event | Next state and a reply or rejection |
 | `lookup` | State, key, time | Live MAC or miss |
 | `step` | State and event | Next state and one action |
 | `acd_step` | State, one local address detector and event | Next state, detector and action |
@@ -42,6 +44,12 @@ Use the Ethernet/IPv4 specialization of [RFC 826](https://www.rfc-editor.org/rfc
 Gratuitous messages use ordinary opcodes with equal nonzero SPA and TPA. Generate announcements as requests with a zero THA. Accept either opcode for a refresh subject to policy. The adapter decides how to address the Ethernet frame. The [conflict detector](#address-conflict-detection) provides a separate receive path for tentative and active addresses.
 
 The decoder preserves all address octets. Learning imposes additional checks. Require nonzero individual sender and local MACs, and nonzero IPv4 sender and target values below 224.0.0.0. This initial address filter does not establish subnet ownership or routability. A zero-SPA probe can decode, but cannot populate the cache in v0.2.0.
+
+## Explicit profiles
+
+The separate [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) codec takes a host-selected `Profile`. Its two type identifiers are nonzero 16-bit values and both widths are nonzero octets. Hardware type 1 requires six hardware octets. Protocol 0x0800 requires four protocol octets. Other identifiers have opaque address bytes and require explicit configuration. The library does not infer a profile from untrusted lengths or maintain a registry of supported networks.
+
+Let H and P be the selected hardware and protocol widths. The fixed header contains the types, widths and a 16-bit Request or Reply opcode in network order. Starting at byte 8, SHA, SPA, THA and TPA consume H, P, H and P bytes respectively. `profile_length` widens before adding and returns `8 + 2*(H + P)` or `None` for invalid configuration. `decode_profile` requires the entire header to match and the length to be exact before copying any address. `encode_profile` checks all four vectors. Only the original 28-byte specialization enters the Ethernet, cache, detector, resolver and proxy transitions.
 
 ## Ethernet II adapter
 
@@ -131,6 +139,17 @@ During phases 1–4 a claim with SPA equal to the candidate or a foreign broadca
 The conflict count saturates at ten. From the tenth conflict, delay Begin until 60,000 ms after the most recent conflict, accepted Begin or first probe transmission. Recording the actual first probe prevents a shorter interval when the next candidate has less jitter or the previous poll ran late. Retain the detector across candidate changes. A new link generation needs host coordination for identity and rate limits.
 
 Observation accepts structurally valid local or broadcast frames with the matching VLAN and source MAC, even if the ARP reply target would fail ordinary admission. It can report a conflict under either policy. Only ordinary nonzero traffic in phases 5 and 6 can reach the existing Ethernet learning path. The internal dispatch code 8 stays inside the core. A probe with SPA zero never updates the cache. An active address answers a foreign probe with a unicast reply to the probing MAC and TPA zero in permissive mode. Strict mode rejects such probes since no zero-sender binding is authorized. This is a deliberate restriction relative to §2.5. The ordinary cache path still requires room and a nonzero dynamic TTL when learning a new sender.
+
+## Proxy ARP
+
+The optional `proxy_step(s, vrf, rule, event)` implements a configurable subset of [RFC 1027 §2](https://www.rfc-editor.org/rfc/rfc1027.html#section-2). The historical subnet gateway also recommends rejecting requests across IP networks. Enforce that restriction in the adapter when using that profile. The core has no subnet masks. The synthetic proxy test deliberately authorizes a target in another documentation network to exercise an explicit administrative exception. A trusted adapter selects one exact permission and supplies a current forwarding decision. The default is disabled. Neither an ordinary cache hit nor a route by itself grants permission.
+
+1. Use a state belonging to this VRF. Reject a regressing clock. Otherwise advance time, including on rejection. Require event 7, a valid local key, a valid Ethernet envelope and an ARP Request. Ignore request THA.
+2. Reject a reflected local MAC, zero or invalid sender and target IPs, equal sender and target IPs, and either IP equal to the supplied local address. The strict allowlist and any static sender row must agree with the sender.
+3. Require an enabled rule matching the VRF and the entire target key (ingress interface, VLAN and TPA). A unicast route must have prefix length 1–32 and a nonzero physical egress different from ingress. The route length never broadens the permission. The host excludes aliases, directed broadcasts, off-policy networks and any other non-forwardable destination.
+4. Return action 6 with the ingress MAC as SHA, the requested IP as SPA and the requester's addresses as THA and TPA. Send the reply on ingress. Every denial returns action 3. The cache remains unchanged in both cases.
+
+The adapter must serialize route withdrawal, link lifetime, ACD and local delivery. Evaluate conflicts first. A local response, defense or unusable local address precludes a proxy response. Keep local delivery and proxy transmission mutually exclusive. There is no route lookup or forwarding implementation in this library.
 
 ## HOP NOS Core boundary
 
