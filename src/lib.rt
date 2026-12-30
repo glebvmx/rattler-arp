@@ -736,6 +736,9 @@ fn acd_timer(mut q: Acd, t: u64, jitter: u16) -> (Acd, Action)
 {
     if q.phase == 0 || q.phase > 6 { return (q, signal(3)); }
     if q.phase == 6 || !elapsed(t, q.at, q.wait as u64) { return (q, signal(0)); }
+    // The first transmission can be delayed well past Begin. Preserve this
+    // time across a reset so a new candidate cannot bypass the rate limit.
+    if q.phase == 1 { q.rate_at = t; }
     q.at = t;
     q.phase += 1;
     if q.phase <= 4 {

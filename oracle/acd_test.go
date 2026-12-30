@@ -63,6 +63,9 @@ func TestACDTimeline(t *testing.T) {
 	} {
 		e := Event{12, tc.now, local, localMAC, binary.BigEndian.AppendUint16(nil, tc.jitter)}
 		want := ACD{Key: local, MAC: localMAC, Phase: tc.phase, At: tc.at, Wait: tc.wait, RateAt: 4}
+		if tc.phase >= 2 {
+			want.RateAt = 1004
+		}
 		s, q = checkACD(t, s, q, e, want, tc.action)
 	}
 }
@@ -337,4 +340,25 @@ func FuzzACD(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestACDNewCandidateAfterDelayedFirstProbe(t *testing.T) {
+	for _, delay := range []uint64{1000, 120000} {
+		q := ACD{Key: local, MAC: localMAC, Conflicts: 10}
+		s, q, _ := ACDStep(State{}, q, Event{11, 60000, local, localMAC, []byte{3, 232}})
+		when := 60000 + delay
+		s, q, a := ACDStep(s, q, Event{12, when, local, localMAC, []byte{0, 0}})
+		if a.Kind != 5 || q.RateAt != when {
+			t.Fatalf("expected the first probe at %d, got %+v and %+v", when, q, a)
+		}
+		s, q, _ = ACDStep(s, q, Event{14, when + 1, local, localMAC, nil})
+		next := local
+		next.IP++
+		for _, gap := range []uint64{59000, 59999} {
+			checkACD(t, s, q, Event{11, when + gap, next, localMAC, []byte{0, 0}}, q, Action{Kind: 3})
+		}
+		allowed := when + 60000
+		want := ACD{Key: next, MAC: localMAC, Phase: 1, At: allowed, Conflicts: 10, RateAt: allowed}
+		checkACD(t, s, q, Event{11, allowed, next, localMAC, []byte{0, 0}}, want, Action{})
+	}
 }

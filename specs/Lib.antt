@@ -350,7 +350,7 @@ abbrev pub acd_timer : Acd → ℕ → ℕ → Acd × Action
 acd_timer q t j =
     cond (eqb q.phase 0 || ltb 6 q.phase) (q, signal 3)
     (cond (eqb q.phase 6 || not (elapsed t q.at q.wait)) (q, signal 0)
-     (record q { at = t; phase = q.phase + 1;
+     (record q { at = t; phase = q.phase + 1; rate_at = cond (eqb q.phase 1) t q.rate_at;
         wait = cond (ltb q.phase 3) (1000 + j) (cond (eqb q.phase 5) 0 2000) },
       acd_request q (cond (leb q.phase 3) 5 7)))
 

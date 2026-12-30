@@ -208,3 +208,12 @@ sequence t = [ record (poll 0) { kind = 11 }, poll 0, poll 1000, poll 2000, poll
 activation_witness : (usable (replay empty initial (sequence 3999)) ≡ false) ×
     (usable (replay empty initial (sequence 4000)) ≡ true)
 activation_witness = (refl, refl)
+
+-- A late first probe is the new origin even if a link reset follows.
+-- A different IP and different jitter cannot make Begin succeed early.
+pub probe_spacing : (q : Acd) (t j reset_at : ℕ) (e : Event) (d : ℕ) →
+    q.phase ≡ 1 → 10 ≤ q.conflicts → (acd_timer q t j).1.kind ≡ 5 →
+    e.now - t < 60000 →
+    let after = acd_reset (acd_timer q t j).0 reset_at in
+    (after.rate_at ≡ t) × (acd_start after e d ≡ (after, signal 3))
+probe_spacing q t j reset_at e d first many sent early = (grind_qf, grind_qf)

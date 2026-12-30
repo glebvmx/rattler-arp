@@ -119,6 +119,21 @@ func TestACDPeers(t *testing.T) {
 			events = append(events, acdTimer(a, acdBegin, now, 0), acdFrame(a, now+1, claim))
 			kinds = append(kinds, 0, 4)
 		}
+		// Begin can precede the first probe by a random delay. Starting another
+		// candidate 60s after Begin would put its first probe only 59s later.
+		next := a
+		next.Key.IP = host(3).IP
+		spacing := append(events[:len(events):len(events)],
+			acdTimer(a, acdBegin, 65019, 1000), acdTimer(a, acdPoll, 66019, 0),
+			acdLinkReset(a, 66020), acdTimer(next, acdBegin, 125019, 0),
+			acdTimer(next, acdPoll, 125019, 0), acdTimer(next, acdBegin, 126018, 0),
+			acdTimer(next, acdBegin, 126019, 0), acdTimer(next, acdPoll, 126019, 0))
+		spaced := run(t, "different-candidates", a, false, spacing,
+			append(kinds, 0, 5, 0, 3, 3, 3, 0, 5)...)
+		if spaced[22].ACD.RateAt != 66019 || spaced[27].Now-spaced[21].Now != 60000 ||
+			spaced[21].ACD.Key == spaced[27].ACD.Key {
+			t.Fatal("link reset or jitter defeated the interval between first probes")
+		}
 		// The tenth loss was at 5019 ms. Link reset must preserve the limit.
 		events = append(events, acdLinkReset(a, 5020), acdTimer(a, acdBegin, 65018, 0),
 			acdTimer(a, acdBegin, 65019, 0), acdFrame(a, 65020, claim))

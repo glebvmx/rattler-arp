@@ -104,6 +104,9 @@ func (q *ACD) poll(now uint64, jitter uint16) Action {
 	}
 	q.Phase++
 	q.At = now
+	if q.Phase == 2 {
+		q.RateAt = now
+	}
 	switch q.Phase {
 	case 2, 3:
 		q.Wait = 1000 + jitter
