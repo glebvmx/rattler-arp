@@ -92,7 +92,7 @@ func TestCoreTranscript(t *testing.T) {
 	for i := range tr.Events {
 		fields := []any{
 			uint16(0), uint32(0), uint64(1), uint64(1), true, host(1), mac(1), true,
-			uint8(1), host(2).IP, mac(2),
+			uint8(1), host(2), mac(2), uint64(0), uint8(1),
 			uint8(1), oracle.Slot{Key: host(2)}, uint64(0),
 			uint64(0), uint64(0), uint64(i + 1),
 		}
@@ -112,7 +112,9 @@ func TestCoreTranscript(t *testing.T) {
 		if err != nil && got != nil {
 			t.Fatal("returned partial output")
 		}
-		if err == nil && (len(got) != 2 || !bytes.Equal(got[1].Result.Action.Data, reply) ||
+		if err == nil && (len(got) != 2 || len(got[0].Trusted) != 1 ||
+			got[0].Trusted[0] != (CoreRow{Key: host(2), MAC: mac(2), Static: true}) ||
+			!bytes.Equal(got[1].Result.Action.Data, reply) ||
 			len(got[1].Cache) != 1 || got[1].Cache[0] != (CoreRow{Key: host(2), MAC: mac(2), At: 2})) {
 			t.Fatal("lost the verified reply or learned binding")
 		}

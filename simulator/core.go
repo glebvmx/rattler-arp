@@ -36,7 +36,7 @@ type CoreSnapshot struct {
 	Now     uint64
 	Core    oracle.Core
 	Strict  bool
-	Trusted []oracle.CoreBinding
+	Trusted []CoreRow
 	Cache   []CoreRow
 	Result  oracle.CoreResult
 }
@@ -195,16 +195,22 @@ func (got *CoreSnapshot) read(r io.Reader, port uint16, s oracle.State, q oracle
 	}
 	got.Port, got.Strict = h.Port, h.Strict == 1
 	got.Core = oracle.Core{VRF: h.VRF, Generation: h.Generation, Revision: h.Revision, Active: h.Active == 1, Local: h.Local, MAC: h.MAC}
-	got.Trusted = make([]oracle.CoreBinding, len(trusted))
-	if err := binary.Read(r, le, got.Trusted); err != nil {
-		return fmt.Errorf("trusted rows: %w", err)
-	}
-	for i, b := range got.Trusted {
-		k := q.Local
-		k.IP = b.IP
-		if b != trusted[i] || s.Trusted[k] != b.MAC {
-			return fmt.Errorf("unexpected binding %d: %+v", i, b)
+	got.Trusted = make([]CoreRow, len(trusted))
+	for i, b := range trusted {
+		var raw struct {
+			Key     oracle.Key
+			MAC, At uint64
+			Static  uint8
 		}
+		if err := binary.Read(r, le, &raw); err != nil {
+			return fmt.Errorf("trusted row %d: %w", i, err)
+		}
+		wantKey := q.Local
+		wantKey.IP = b.IP
+		if raw.Key != wantKey || raw.MAC != b.MAC || s.Trusted[raw.Key] != b.MAC || raw.At != 0 || raw.Static != 1 {
+			return fmt.Errorf("unexpected binding %d: %+v", i, raw)
+		}
+		got.Trusted[i] = CoreRow{Key: raw.Key, MAC: raw.MAC, At: raw.At, Static: true}
 	}
 	var count uint8
 	if err := binary.Read(r, le, &count); err != nil {

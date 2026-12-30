@@ -39,6 +39,8 @@ func TestCaptureValidation(t *testing.T) {
 		{`"Trace"`, `"trace"`},
 		{`"VRF":7`, `"VRF":9,"VRF":7`},
 		{`"Kind":18`, `"Kind":256`},
+		{`"Kind":0,`, `"Kind":7,`},
+		{`"Kind":0,`, `"Kind":255,`},
 		{`"Kind":0,`, `"Typo":0,`},
 		{`"Replaced":0,`, ""},
 		{`"Strict":true`, `"Strict":null`},
@@ -76,6 +78,10 @@ func TestShadowReplay(t *testing.T) {
 	}
 	raw := sample(t)
 	var out bytes.Buffer
+	invalid := strings.Replace(raw, `"Kind":0,`, `"Kind":255,`, 1)
+	if code, err := run(t.Context(), worker, strings.NewReader(invalid), &out); code != 2 || err == nil || out.Len() != 0 {
+		t.Fatalf("invalid reference action returned code %d, error %v", code, err)
+	}
 	code, err := run(t.Context(), worker, strings.NewReader(raw), &out)
 	if err != nil || code != 0 {
 		t.Fatalf("code %d: %v", code, err)

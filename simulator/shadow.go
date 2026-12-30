@@ -124,7 +124,7 @@ func (c CoreCapture) validate() error {
 	}
 	for i, want := range c.Expected {
 		p := c.Trace.Ports[c.Trace.Events[i].Port]
-		if len(want.Cancelled) != len(p.Peers) || len(want.Action.Data) > 2048 {
+		if want.Action.Kind > 6 || len(want.Cancelled) != len(p.Peers) || len(want.Action.Data) > 2048 {
 			return fmt.Errorf("invalid reference result at event %d", i+1)
 		}
 	}
