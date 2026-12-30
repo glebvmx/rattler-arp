@@ -23,7 +23,7 @@ The [resolver](DESIGN.md#next-hop-resolution) trusts the host to supply local id
 
 Strict mode allows sending a query before a binding exists. It prevents an unlisted answer from satisfying the lookup. An allowed cache update need not be a response to the specific request. An ARP reply carries no resolver ticket.
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.6.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.7.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
 
 ## Conflict detection
 
@@ -46,6 +46,14 @@ Use one authenticated control-plane writer with the authoritative DHCP snooping 
 - If the feed is lost, fence traffic and publish an empty higher version before resuming untrusted inspection. Existing authorizations otherwise remain usable until their deadlines. On restart prevent replay of the old stream. A trusted port intentionally bypasses DHCP checks even when the feed is empty.
 - Keep raw payload, administrative and publication inputs inaccessible to network senders. A bare `lookup` checks cache TTL and strict policy only. Use the [inspected entry point](DESIGN.md#dynamic-arp-inspection) for all reads and receives on the protected state.
 - Set a frame budget per port and VLAN and bound aggregate work outside the library. This fixed-window policy counts admitted frames including malformed input. It does not bound adapter work, the number of ports, snapshot frequency or total CPU. Copying an authorized sender pair remains possible.
+
+## Linux adapter
+
+Use only disposable isolated network namespaces with a dedicated virtual Ethernet pair. [Packet sockets](https://man7.org/linux/man-pages/man7/packet.7.html) require CAP_NET_RAW in the governing user namespace. The harness creates virtual links only inside that test namespace. Keep the kernel from answering for the worker IP. Trust the worker executable and the local configuration source. The integration profile does not compose strict mode, DHCP inspection, conflict detection or proxy replies.
+
+[Netlink can lose events](https://man7.org/linux/man-pages/man7/netlink.7.html). The port drains notifications before processing and again after replay. A matching link or IPv4 notification, ambiguous sender, queue overrun, truncation or drain limit retires the port. Packet capture truncation discards that frame. Unreliable ancillary data retires the port. Socket closure precedes the final worker fence. If the replay budget is exhausted or the worker fails, obtain fresh configuration before reopening.
+
+Serialize reconfiguration and transmission. Polling cannot make the final check atomic with a kernel change or recover a lost notification that the kernel did not report. A new Go handle has no persistent generation counter. Its owner must allocate a fresh generation, reject stale external work and prevent concurrent owners, including after restart. Never wrap a generation. Never bind to a physical or production interface for these tests.
 
 ## Reporting a concern
 

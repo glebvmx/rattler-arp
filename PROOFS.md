@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/15aa47a1234759d32e5e33885c2d8d978bc58af0) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/a8d6569c281e2066d69b8f315011f6ea1029581a) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -48,6 +48,12 @@ Each row below is checked under the assumptions stated here. The final column li
 | P34 | [frame_gate, sender_checked and deny](proofs/Inspection.antt) require a scoped local identity and sender gate for a non-rejected receive. A gate denial preserves cache and rejects. | Admit a reflected sender in place of a remote one. |
 | P35 | [charged, exhausted, metered and budget](proofs/Inspection.antt) connect a scoped receive to its quota charge, give cache preservation on exhaustion and bound successful charges in an aligned second. | Change the window divisor from 1,000 to 999. |
 | P36 | [inspected_hit](proofs/Inspection.antt) requires link scope and current sender authorization for inspected lookup hits. | Invert the lease decision on a hit. |
+| P37 | [fresh and no_rebind](proofs/Session.antt) give an empty cache and trusted table for a higher generation. A repeated or older bind is inert. | Admit a repeated generation. |
+| P38 | [fenced and closed](proofs/Session.antt) retire the current session, clear both tables and prevent time rollback. Inactive sessions reject data. | Retain trusted rows on retirement. |
+| P39 | [stale and data_scope](proofs/Session.antt) exclude stale deliveries and delayed fences. Successful data operations require an active, matching generation and link. | Let older generations through the scope check. |
+| P40 | [endpoint](proofs/Session.antt) requires the exact bound endpoint for a non-rejected frame receive or request. | Invert the local MAC comparison. |
+
+The [session contract](src/lib.rt#L1209) concerns pure transitions on explicit generations. The owner supplies a trustworthy lifetime and must retire old handles. No theorem covers Netlink delivery, socket selection, host padding, VLAN offload metadata, the Go wrapper or exclusion of a concurrent kernel change.
 
 P34 checks the local identity and sender of a received frame. The comment about publisher authority in the [proof source](proofs/Inspection.antt#L75) describes an external assumption. The adapter must restrict publication to an [authorized writer](SECURITY.md#inspection-authority).
 
@@ -62,6 +68,12 @@ The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace p
 [Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
+
+The [Linux session suite](simulator/session_test.go) checks 20,000 transitions on untagged Ethernet and VLANs 0, 100 and 4094, including the complete cache, session identity, time, action and worker bytes. It covers stale and future input, invalid rebinds, time regression, malformed data and generation exhaustion. A separate trial changed the stale-event theorem to include the current generation. AnTT rejected it at a current fence.
+
+The [Linux peer suite](linuxarp/peers_linux_test.go) uses two disposable network namespaces and a veth pair. On the stand, an untagged endpoint and a VLAN 100 endpoint each exchanged requests and replies with the Linux IPv4 stack. An endpoint configured for VLAN 101 rejected the request and the peer stayed `INCOMPLETE`. After recovery the worker returned the kernel peer's MAC and `ip neigh` reported the worker MAC. New ports started cold after restart, IPv4 addition and deletion, and deletion followed by recreation at index 777. The [socket tests](linuxarp/socket_linux_test.go) cover short or stacked captures and VLAN metadata. The [notification tests](linuxarp/netlink_linux_test.go) include synthetic loss and malformed input.
+
+Four single-worker fuzz runs with a 30-second budget each completed without a finding on the [session code](https://github.com/glebvmx/rattler-arp/commit/02dcf0c2fae1170fa254ef6fe204087fa34194a5). `FuzzSessionStep` ran 1,585,537 executions, `FuzzSessionWorker` ran 64,543, `FuzzCapture` ran 1,351,635 and `FuzzNotices` ran 1,317,438. Only the session worker target invokes the Rattler executable.
 
 The [inspection suite](simulator/inspection_test.go) compares the full returned lease table, version, budget, clock, action, frame and cache against Go. It covers all four combinations of port trust and strict policy with 5,000 events each. Boundaries include 256 versus 257 leases, maximum version and expiry exactly at the maximum clock. [Five exchanges](simulator/inspection_peers_test.go) exercise lease expiry before cache TTL, replacement and withdrawal, trusted ingress with strict and static policy, malformed input, exhaustion and recovery at the next second. The lease publisher is a fixture. No live DHCP or forwarding integration was exercised.
 
@@ -103,11 +115,11 @@ The following five 30-second Go fuzz runs are historical results from the [v0.1.
 | Differential FuzzCodecWorker | 101,582 |
 | Differential FuzzWorker | 43,073 |
 
-[Measurements](benchmark/README.md) describe v0.1.0 payload and cache performance. No Linux neighbor interoperability, live packet transmission or HOP NOS Core integration was tested.
+[Measurements](benchmark/README.md) describe v0.1.0 payload and cache performance. Live interoperability evidence is limited to the isolated Linux peers above. It does not cover physical NICs, production or HOP NOS Core.
 
 ## Reproduce the checks
 
-Use a reviewed, clean checkout on Linux x86-64 with AVX2, Bash, GCC, Git, Go 1.27.5 and Bazel 9.3.1. Read the [Rattler build requirements](https://github.com/glebvmx/rattler/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/BUILD.md) and [control A recovery procedure](https://github.com/glebvmx/rattler/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/RECOVERY.md#restore-control-a). Supply the retained executables in the pinned source tree and a populated Bazel repository cache. These external inputs are not bundled. Full stand verification depends on access to them.
+Use a reviewed, clean checkout on Linux x86-64 with AVX2, Bash, GCC, Git, Go 1.27.5 and Bazel 9.3.1. Read the [Rattler build requirements](https://github.com/glebvmx/rattler/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/BUILD.md) and [control A recovery procedure](https://github.com/glebvmx/rattler/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/RECOVERY.md#restore-control-a). Supply the retained executables in the pinned source tree and a populated Bazel repository cache. Provide [the isolated Linux test environment](simulator/README.md#linux-sessions) with iproute2, util-linux, veth and VLAN support. These external inputs are not bundled. Full stand verification depends on access to them.
 
 ```sh
 export RATTLE_ROOT=/absolute/path/to/rattler/rattle
@@ -118,7 +130,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl` and `inspection.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl` and `linux.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

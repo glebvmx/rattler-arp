@@ -15,7 +15,7 @@ Run the [proof checks](../PROOFS.md) and end-to-end tests with `ARP_WORKER`
 on the stand for the exact candidate commit. Keep the stand logs and the
 manifest used for the run. Set `EXPECTED_SHA` to the reviewed commit. Retain
 `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`,
-`inspection.jsonl` and the `verified` receipt alongside
+`inspection.jsonl`, `linux.log`, `linux.jsonl` and the `verified` receipt alongside
 `tests.log`. After a passing run, the owner records a successful commit
 status through the approved direct-user channel. Use
 context `rattler-arp/stand` and description
@@ -25,6 +25,8 @@ bytes at that commit. From a clean checkout, compute the description with
 ```sh
 printf 'proofs=%s\n' "$(sha256sum ci/stand/proofs.sha256 | cut -d ' ' -f 1)"
 ```
+
+The stand requires [isolated Linux peers](../simulator/README.md#linux-sessions) for untagged and VLAN 100 traffic. Missing namespace support, missing peer observations and skipped tests fail the check.
 
 A separate job checks the latest status for this context and commit. It
 requires user `glebvmx` (40228716) and rejects bot or app attribution. The API
@@ -38,19 +40,19 @@ token for the lookup. Its build runs outside the checkout with modules, workspac
 and cgo disabled. Review reader and workflow changes together. When the reader
 changes, update its SHA-256 pin in the workflow after formatting and review.
 
-## One source archive for v0.6.0
+## One source archive for v0.7.0
 
 1. Verify the final `main` SHA and the stand result for that SHA. Check the
    package registry, releases, tags, CI history and outstanding jobs. Reuse
    any existing pinned archive. Record the version, source and changed inputs.
 2. Through the approved direct-user channel, `glebvmx` creates exactly one
-   release draft with `tag_name=v0.6.0`, `draft=true` and `target_commitish`
+   release draft with `tag_name=v0.7.0`, `draft=true` and `target_commitish`
    set to the full 40-character commit SHA. Leave its assets empty and the
    Git tag absent. Record the numeric release ID.
 3. As `glebvmx`, dispatch `ci.yml` **once** on `main` with `package=true`,
    `draft_id` set to that decimal ID, and optionally `stand_once=true`.
    Automatic runs and retries skip packaging. Any previous dispatch named
-   `Package v0.6.0 draft <ID>` blocks packaging this version, even for another
+   `Package v0.7.0 draft <ID>` blocks packaging this version, even for another
    draft ID or a cancelled or failed run. Preserve the run and reservation.
 4. Before archiving, the pinned reader checks the current run, dispatch
    history, draft and tag under the version's concurrency lock. It uses
@@ -59,13 +61,13 @@ changes, update its SHA-256 pin in the workflow after formatting and review.
    also stops at the 1,000-result API limit. Reconcile any interruption with
    the run and reservation before taking further action.
 5. Record the exact source SHA, workflow run, artifact URL and the SHA-256
-   printed for `rattler-arp-0.6.0.tar.gz`. The package job also exposes the
+   printed for `rattler-arp-0.7.0.tar.gz`. The package job also exposes the
    digest, filename and commit in the `Source archive SHA-256` check annotation.
-   Download the single `rattler-arp-v0.6.0` artifact and verify the inner
+   Download the single `rattler-arp-v0.7.0` artifact and verify the inner
    tarball against that pin.
    The Actions download wrapper has its own digest. Retention is 90 days.
 6. Through the approved owner channel, tag the verified commit, publish the
    original verified tarball and checksum via the reserved draft, and verify
-   the downloaded release asset against the recorded pin. CI does not create
+   the published names, sizes, uploader, digests and target commit through the owner API. Compare both server digests with the retained files. If authorized to download the public assets, compare their bytes too. CI does not create
    statuses, tags or releases. Recover lost artifacts by their recorded pin.
    Never rebuild this version.

@@ -159,6 +159,22 @@ For each event, the worker prefixes its ordinary report with window (u64), usage
 
 `TestInspectionPeers` records three transcripts for each of five scenarios. The client emits requests. The inspected port processes those exact frames along with local control events and recovers from rejection. The client replays its original requests, consumes the actual reply and checks a hit just before expiry and a miss at expiry. The 15 `inspection-evidence` records retain configuration, input events, publications, worker actions, cache and inspection state. See the [five scenarios](inspection_peers_test.go).
 
+## Linux sessions
+
+The [session driver](session.go) accepts generation-tagged events. Worker mode `--linux` keeps the common trace header and prepends a little-endian 64-bit generation to each event. Before the standard action and cache report it emits generation (8 bytes), active (1), local key (10) and MAC (8). The driver checks the complete transcript and EOF against the [Go model](../oracle/session.go). Only the final worker action can reach the socket. Replaying an old request never sends it again.
+
+The [live test](../linuxarp/peers_linux_test.go) requires Linux user and network namespaces, veth, 802.1Q, iproute2, util-linux, Bash with UDP support and the verified worker. Use a dedicated test host with no external connectivity in the test namespaces. From the project root run
+
+```sh
+export ARP_WORKER="$PWD/bazel-bin/wire/worker"
+export ARP_ORIG_NS="$(readlink /proc/self/ns/net)"
+unshare --user --map-root-user --net -- go test -count=1 -tags arpe2e -run '^TestLinuxPeers$' -v ./linuxarp
+```
+
+The outer test namespace owns the worker socket. A second namespace owns Linux IPv4 on the peer end. The test first selects the wrong VLAN so Linux cannot resolve the endpoint. Then it restores the correct mapping, resolves in both directions and checks the worker cache against the peer's `ip neigh` result. It also reopens the port, adds and removes an IPv4 address and recreates the pair at the same index. Each new port starts with a miss. The stand retains one JSON record per path, including worker events, actions, expected cache snapshots and Linux observations. A separate port reaches the replay limit and checks that a copied handle also expires. Replay inputs use explicit ticks. Kernel neighbor state labels can vary with scheduling.
+
+For deterministic differential coverage without sockets run `go test -count=1 -run '^TestSession' ./simulator` with `ARP_WORKER` set. Fuzz `FuzzSessionWorker` against the same retained binary, `FuzzSessionStep` in the oracle and `FuzzCapture` and `FuzzNotices` in the adapter.
+
 ## JSON input
 
 Use `-trace FILE` or `-trace -` for stdin. The [sample](sample.json) requests

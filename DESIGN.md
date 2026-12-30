@@ -1,4 +1,4 @@
-# v0.6.0 design
+# v0.7.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -20,6 +20,7 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | `proxy_step` | State, VRF, one permission and Ethernet event | Next state and a reply or rejection |
 | `publish` | State, inspector, time, version and complete lease table | Next state, inspector and update result |
 | `inspect` | State, inspector and event | Next state, inspector and admission result or reply |
+| `session_step` | State, session, generation and event | Next state, session and action for one Linux endpoint |
 | `lookup` | State, key, time | Live MAC or miss |
 | `step` | State and event | Next state and one action |
 | `acd_step` | State, one local address detector and event | Next state, detector and action |
@@ -183,6 +184,22 @@ Use `inspect(s, q, event)` for the following operations. A regressing timestamp 
 - Events 2 and 3 are privileged static administration. They do not grant DHCP authorization. Other event kinds reject. The local replay protocol uses record 15 to invoke the separate publisher API.
 
 This profile does not automatically wrap the raw payload, proxy, resolver or conflict detector APIs. Never route inspected traffic or lease-dependent lookups through those other paths. The host owns a separate, explicitly ordered integration if it needs to combine features. The library does not implement a DHCP server, snooper or switching fabric.
+
+## Linux sessions
+
+[Open](linuxarp/port_linux.go) subscribes to [link and IPv4 notifications](https://man7.org/linux/man-pages/man7/rtnetlink.7.html) before checking the parent interface index, flags and MAC. The owner supplies an exclusive IPv4 address, VLAN, worker path, increasing generation and explicit millisecond timestamps. Only one owner may operate a port. The adapter polls one packet at a time.
+
+| Event | Session transition |
+| --- | --- |
+| Bind (16) | A higher generation retires the previous cache and trusted rows. A valid, timely identity with an empty payload activates the new session. Invalid replacement consumes its generation and stays inactive. |
+| Fence (17) | A matching generation clears all rows and deactivates the session, even with a late timestamp. The clock never goes backwards. |
+| Lookup (1) | Require an active generation and matching interface and VLAN. Apply normal lookup at the supplied time. |
+| Receive (7), request (8) | Require the same generation, exact local key and MAC. Apply `ethernet_step`. |
+| Anything else | Reject without advancing the clock or changing the cache. |
+
+The [AF_PACKET socket](https://man7.org/linux/man-pages/man7/packet.7.html) opens with protocol zero and starts reception on bind. The adapter considers host and broadcast traffic. It checks capture and ancillary lengths and restores one stripped 802.1Q tag from explicit TCI and TPID metadata. Linux veth can deliver ARP without Ethernet padding. After a complete Ethernet header and 28 ARP bytes arrive without truncation, the adapter supplies any missing zero padding up to 60 bytes. The core still requires 60. Receive and request send only a verified last action on the bound socket.
+
+Each Go port starts from empty state with TTL 30,000 ms, capacity 64, strict mode off and no administrative or inspection operations. It replays at most 256 inputs including bind, plus a final fence. The batch worker reads to EOF, so each call costs work proportional to the retained history for this fixed capacity. The [independent oracle](oracle/session.go) checks each transition before the caller can observe a result. See [lifetime limits](SECURITY.md#linux-adapter) before use.
 
 ## HOP NOS Core boundary
 
