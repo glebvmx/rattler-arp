@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/b000f48197d42c3f0cea1fb650267447158191a2) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/646a675ec35d59ee9c5a59c826f6c028e22d9b96) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -87,7 +87,9 @@ The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace p
 
 The [shadow comparison suite](simulator/core_test.go) checked 20,480 events with the Go oracle, including overlapping port identities in different VRFs. [Five synthetic peer cases](simulator/core_peers_test.go) used worker frames, checked retirement and replayed input prefixes through recovery. The [CLI test](cmd/arp-shadow/main_test.go) detected six deliberate differences in the reference decisions. In a separate AnTT trial, treating a delivery in the current generation as necessarily stale left an unsolved goal.
 
-Two 30-second [fuzz runs](https://github.com/glebvmx/rattler-arp/commit/950576bbdc969982bcfbe0f268d2aa653ec29ac9) completed without a mismatch. FuzzCoreWorker ran 22,718 inputs and FuzzCoreStep ran 1,398,561. These checks used synthetic inputs. [Core contract approval and sanitized replay](CORE.md#evidence-and-rollback) remain external acceptance steps.
+Two 30-second [fuzz runs](https://github.com/glebvmx/rattler-arp/commit/f26b503f276e68a2f9a1f5665ec2e69e6c9d3852) completed without a mismatch. FuzzCoreWorker ran 41,532 inputs and FuzzCoreStep ran 1,523,490. These checks used synthetic inputs.
+
+The [LAN renewal trace](CORE.md#lan-renewal-trace) reproduced six events on isolated Linux. The shadow worker agreed with Go and both reference frames matched the kernel. Flipping a padding byte in the expected reply produced exactly one difference at event 6. This test checks a reconstruction. Core owner approval remains an external acceptance step.
 
 The [indexed differential tests](simulator/indexed_test.go) compared 20,000 events with the Go oracle and checked byte-for-byte transcript equality against the original worker mode. Tests also sampled a full 4,096-row trusted list and rejected over-limit headers. Four [peer exchanges](simulator/indexed_peers_test.go) covered policy, collisions, table pressure, a MAC change and recovery at exact expiry. In a separate trial, tightening the storage bound to 16,383 left a proof obligation unsolved.
 
@@ -154,7 +156,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json` and `linux.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.jsonl`, `core-linux.jsonl` and `shadow-linux.json` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

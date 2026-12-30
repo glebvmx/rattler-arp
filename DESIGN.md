@@ -1,4 +1,4 @@
-# v0.9.0 candidate design
+# v0.9.1 candidate design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -217,7 +217,7 @@ Each Go port starts from empty state with TTL 30,000 ms, capacity 64, strict mod
 
 The [standalone adapter](CORE.md) implements a proposed version 1 replay format. The [worker](wire/src/main.rt) keeps separate cache, policy and resolver slots for each VRF, interface and VLAN tuple. [core_step](src/lib.rt#L1507) checks captured scope and lifetime before delegating to the existing payload, Ethernet or resolution transitions. When a control invalidates state, the worker applies [core_cancel](src/lib.rt#L1444) to every slot. A [separate Go model](oracle/core.go) verifies the complete report. An external reference checks actions and retirements independently.
 
-Only the synthetic capture path has been exercised. No Core API or deployment has been verified. The following requirements apply to a future consumer.
+The [LAN renewal replay](CORE.md#lan-renewal-trace) checks a source-derived path against the isolated Linux IPv4 stack. Multi-port and lifecycle cases use synthetic captures. No Core API or deployment has been verified. The following requirements apply to a future consumer.
 
 - **Ownership.** Core should supply a stable routing-instance identity, interface generation, ingress VLAN and local IPv4/MAC configuration. Keep a separate state per VRF. Reset scoped state before reusing an interface ID or moving it between VRFs.
 - **Ordering.** Give each state a single writer. Serialize network events, control-plane configuration and timers. Treat interface deletion, trust changes and local address changes as control-plane events. Never derive administrative privileges from packet contents.

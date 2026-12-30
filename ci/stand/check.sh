@@ -144,7 +144,7 @@ go run ./cmd/arp-shadow <simulator/sample-core.json >"$LOG_DIR/shadow.json"
 go vet -tags arpe2e ./linuxarp
 export ARP_ORIG_NS
 ARP_ORIG_NS=$(readlink /proc/self/ns/net)
-unshare --user --map-root-user --net -- go test -count=1 -tags arpe2e -run '^TestLinuxPeers$' -v ./linuxarp >"$LOG_DIR/linux.log" 2>&1 || {
+unshare --user --map-root-user --net -- go test -count=1 -tags arpe2e -run '^TestLinux(Peers|Core)$' -v ./linuxarp >"$LOG_DIR/linux.log" 2>&1 || {
     tail -30 "$LOG_DIR/linux.log" >&2
     exit 1
 }
@@ -154,6 +154,11 @@ for vid in 65535 100; do
 done
 sed -n 's/^.*: linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/linux.jsonl"
 test "$(wc -l < "$LOG_DIR/linux.jsonl")" -eq 2
+grep -Fq -- '--- PASS: TestLinuxCore ' "$LOG_DIR/linux.log"
+sed -n 's/^.*: core-linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/core-linux.jsonl"
+test "$(wc -l < "$LOG_DIR/core-linux.jsonl")" -eq 1
+cmp simulator/core-linux.json "$LOG_DIR/core-linux.jsonl"
+go run ./cmd/arp-shadow <"$LOG_DIR/core-linux.jsonl" >"$LOG_DIR/shadow-linux.json"
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do

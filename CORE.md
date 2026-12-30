@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md#hop-nos-core-boundary) · [Example capture](simulator/sample-core.json) · [CLI](cmd/arp-shadow/main.go) · [Proofs](PROOFS.md#obligations)
 
-This is a proposed offline contract owned by rattler-arp. The bundled example and peer scenarios are synthetic. No Core API, trace provenance or deployment has been verified. The existing neighbor owner keeps all authority.
+This is a proposed offline contract owned by rattler-arp. The bundled example and multi-port peer scenarios are synthetic. A separate [LAN replay](#lan-renewal-trace) uses independently captured Linux frames. Core API and deployment compatibility remain unverified. The existing neighbor owner keeps all authority.
 
 ## Run a comparison
 
@@ -32,7 +32,7 @@ The [Go types](simulator/shadow.go) define the JSON field names. Supply all fiel
 - Each of 1–32 ports declares a unique tuple of `VRF`, `Interface` and `VLAN`, plus 1–16 distinct IPv4 `Peers` in fixed slot order. Interface zero is invalid. VLAN 65535 means untagged. VLAN 0 is a priority tag. VRF zero is valid.
 - Each of 1–4,096 events carries a zero-based `Port` index, independently captured `VRF`, `Generation`, `Revision`, `Strict`, `Trusted` and an `Event`. Only bind and update can supply a policy. A trusted snapshot holds at most 64 unique IPv4 keys accepted by the [library predicate](src/lib.rt#L4) and a valid MAC per key, as `IP` and `MAC`. The trusted writer must also enforce site-specific address restrictions.
 - `Event` contains `Kind`, `Now` in milliseconds, `Key` with `Interface`, `VLAN` and `IP`, `MAC` and `Data` of at most 2,048 bytes. Capture each delivery's original scope, including late frames. The adapter never repairs a stale stamp by assigning the current one.
-- `Expected` contains one independently recorded outcome per event in matching order. Each outcome includes `Action` with `Kind`, `MAC` and `Data`, ticket IDs `Replaced` and `Completed`, and `Cancelled` with one ID per declared slot. Zero means no retirement. Compare every frame byte, including padding. Action kinds are 0 for no output, 1 for hit, 2 for miss, 3 for rejection, 4 for conflict, 5 for a proposed request and 6 for a proposed reply. Do not derive acceptance references from the candidate.
+- `Expected` contains one independently recorded outcome per event in matching order. Each outcome includes `Action` with `Kind`, `MAC` and `Data`, ticket IDs `Replaced` and `Completed`, and `Cancelled` with one ID per declared slot. Zero means no retirement. Compare every frame byte, including padding. An unknown reference action invalidates the capture. Action kinds are 0 for no output, 1 for hit, 2 for miss, 3 for rejection, 4 for conflict, 5 for a proposed request and 6 for a proposed reply. Do not derive acceptance references from the candidate.
 
 ## Events
 
@@ -55,11 +55,25 @@ A newer admitted configuration first invalidates both tables and cancels every p
 
 Each slot keeps its ticket high-water mark and last request time across reconfiguration of that port. The trace does not persist those values across independent invocations. The real owner must handle restart persistence, scope changes, physical-link cooldown, timer service, buffer cancellation and arbitration. Never concatenate disjoint captures as if they shared state.
 
+## LAN renewal trace
+
+The [six-event capture](simulator/core-linux.json) reconstructs a LAN delivery decision from an authorized, read-only review of a pinned Core revision. The source test distinguishes early client delivery and broadcast from a renewal to a client with an IPv4 address. Only the last case requires ordinary unicast resolution here. The source revision and test locations are recorded privately. The public fixture uses documentation addresses, locally administered MACs, a test VLAN and a logical millisecond clock.
+
+The [network test](linuxarp/core_linux_test.go) creates a disposable VLAN 100 gateway and a raw peer. A byte of UDP to 192.0.2.2 triggers the same next-hop lookup as the renewal. Linux owns 192.0.2.1. The peer supplies fixed ARP inputs. The test observes the empty neighbor table, captures the kernel request, checks the incomplete entry, supplies the reply and verifies the reachable MAC. A reverse query then elicits a kernel reply. Receive normalization restores a stripped tag and pads complete short veth frames to 60 bytes.
+
+The two reference frames come from Linux. The lookup miss and hit reflect the observed neighbor states. Bind, ticket 1, completion on poll and the absence of other retirements express the proposed adapter convention. Generation, revision, TTL and capacity are test inputs. No candidate output enters the reference. No HOP process, DHCP server or production capture participates.
+
+```sh
+go run ./cmd/arp-shadow < simulator/core-linux.json
+```
+
+The stand recreates the fixture and compares it byte for byte before replaying it through the CLI. Its SHA-256 including the trailing newline is `9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc`. This exercises one default VRF. Separate synthetic cases cover VRF moves, policy changes, cancellation and restart. The owner must decide whether this reconstruction meets the offline milestone. It cannot establish live compatibility.
+
 ## Evidence and rollback
 
 [RunCore](simulator/core.go) checks each reported clock, identity, policy, slot, action, retirement and cache against the independent [Go transition](oracle/core.go). [CompareCore](simulator/shadow.go) then compares actions and retirements against the external reference by position. It reports every differing event with a one-based index, expected and proposed decisions. The reference does not attest to internal state.
 
-`Shadow` is always true. `Ports` contains counters in input order. Requests and replies count proposals. `Pending` is the final number of occupied slots. `Snapshots` contains the complete addressed port after each event, including any expired rows awaiting purge. A raw snapshot is unsuitable as a forwarding table. Output can exceed input size. Restrict access to captures and reports.
+`Shadow` is always true. `Ports` contains counters in input order. Requests and replies count proposals. `Pending` is the final number of occupied slots. `Snapshots` contains the complete addressed port after each event, including the actual full keys of trusted rows, and any expired cache rows awaiting purge. A raw snapshot is unsuitable as a forwarding table. Output can exceed input size. Restrict access to captures and reports.
 
 For Core acceptance, record the contract revision, owner approval, capture provenance and digest, tested commit, worker digest, reports and disposition of differences. Use consistently anonymized examples covering VRF isolation, interface reuse, configuration replacement, retries, cancellation and recovery. Validate rollback with the existing owner before considering any handover.
 
