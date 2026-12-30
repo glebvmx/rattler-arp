@@ -1,8 +1,8 @@
-# Proposed v0.1.0 design
+# v0.1.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
-The library will expose a deterministic transition over explicit state. This document defines intended behavior. Function names and representations may change during implementation review.
+The [library](src/lib.rt) implements the [AnTT model](specs/Lib.antt) as a deterministic transition over explicit state. The interface is experimental.
 
 ## Data flow
 
@@ -17,9 +17,9 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | `encode` | Typed packet | 28 bytes or a structural error |
 | `decode` | Byte slice | Typed packet or a structural error |
 | `lookup` | State, key, time | Live MAC or miss |
-| `step` | State and event | Next state and ordered actions |
+| `step` | State and event | Next state and one action |
 
-The core owns no socket, clock, random generator, filesystem handle or global table. The simulator will replay a trace through a separate executable linked to the same Rattler library. A Go model will compute expectations independently. I/O framing and host behavior need their own tests.
+The core owns no socket, clock, random generator, filesystem handle or global table. The simulator replays a trace through a separate executable linked to the same Rattler library. A Go model computes expectations independently. I/O framing and host behavior need their own tests.
 
 ## Packet boundary
 
@@ -43,9 +43,9 @@ The decoder preserves all address octets. Learning imposes additional checks. Re
 
 ## State and transition rules
 
-A cache key is `(ifindex, VLAN, IPv4)` within one routing instance. Interface IDs are positive. Preserve the distinction between untagged traffic and priority-tagged VLAN 0. The proposed replay representation reserves 65535 for untagged, accepts tagged IDs 0–4094 and rejects other values.
+A cache key is `(ifindex, VLAN, IPv4)` within one routing instance. Interface IDs are positive. Preserve the distinction between untagged traffic and priority-tagged VLAN 0. The replay representation reserves 65535 for untagged, accepts tagged IDs 0–4094 and rejects other values.
 
-State contains the last event time, configured dynamic TTL, capacity, cache entries, strict-mode flag and a trusted table. Reject duplicate trusted keys during initialization. Start with an empty cache. Each entry contains its MAC, learning time and static flag.
+State contains the last event time, configured dynamic TTL, capacity, cache entries, strict-mode flag and a trusted table. The host must reject duplicate trusted keys and start with an empty cache. The Go trace reader checks these constraints. Raw Rattler structs and the local binary worker assume validated configuration. Each entry contains its MAC, learning time and static flag.
 
 | Event | Intended effect |
 | --- | --- |

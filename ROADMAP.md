@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-All milestones are **planned**. Version numbers describe sequencing and scope. They do not announce availability or delivery dates.
+The v0.1.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 

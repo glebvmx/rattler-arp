@@ -1,0 +1,28 @@
+goos: linux
+goarch: amd64
+pkg: github.com/glebvmx/rattler-arp/oracle
+cpu: AMD Ryzen 9 5900X 12-Core Processor            
+BenchmarkEncode 	 8726970	        13.53 ns/op	2069.91 MB/s	       0 B/op	       0 allocs/op
+BenchmarkDecode 	30943441	         3.951 ns/op	7086.49 MB/s	       0 B/op	       0 allocs/op
+BenchmarkLookup/hit/1         	 5123644	        23.18 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/miss/1        	 6427231	        18.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/expired/1     	 5445937	        21.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/strict_hit/1  	 2958198	        40.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/hit/16        	 5016812	        23.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/miss/16       	 5929808	        20.28 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/expired/16    	 5072570	        23.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/strict_hit/16 	 2719600	        44.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/hit/64        	 5014347	        23.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/miss/64       	 5885468	        20.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/expired/64    	 5063644	        23.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/strict_hit/64 	 2701308	        44.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/hit/256       	 4976792	        24.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/miss/256      	 5908444	        20.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/expired/256   	 5002111	        24.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/strict_hit/256         	 2682516	        44.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/hit/1024               	 4581986	        26.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/miss/1024              	 5422837	        22.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/expired/1024           	 4649286	        25.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLookup/strict_hit/1024        	 2508013	        47.86 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/glebvmx/rattler-arp/oracle	2.645s

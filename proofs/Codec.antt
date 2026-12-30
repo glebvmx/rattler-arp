@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use Some, true, ℕ, refl, ◌<◌, ◌≡◌, ◌&&◌
+from Rattle.arp.specs use Packet, encode, decode, wire_ok, bytes, operation, unpack
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from std.Path use ap, sym, ◌∙◌
+
+pub ip_roundtrip : (x : ℕ) → x < 4294967296 → of_big_endian (big_endian 4 x) ≡ x
+ip_roundtrip x bound = omega
+
+pub mac_roundtrip : (x : ℕ) → x < 281474976710656 → of_big_endian (big_endian 6 x) ≡ x
+mac_roundtrip x bound = omega
+
+-- IP width follows from u32 in Rattler. The model uses unbounded naturals.
+pub roundtrip : (p : Packet) → wire_ok p ≡ true → p.spa < 4294967296 → p.tpa < 4294967296 →
+    (encode p ≡ Some (bytes p)) × (decode (bytes p) ≡ Some p)
+roundtrip p ok spa tpa =
+    let op : operation p.op ≡ true = grind_qf
+    in let a : p.sha < 281474976710656 = grind_qf
+    in let b : p.tha < 281474976710656 = grind_qf
+    in let same : unpack (bytes p) ≡ p = grind_qf only (mac_roundtrip p.sha a, ip_roundtrip p.spa spa,
+            mac_roundtrip p.tha b, ip_roundtrip p.tpa tpa)
+    in (rw ok refl, grind_qf only (same, op))

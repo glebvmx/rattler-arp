@@ -1,0 +1,175 @@
+//! Local batch protocol. All time in the core comes from Event, never from this driver.
+#![dialect(Rust)]
+
+use arp::{Action, Entry, Event, Key, State, decode, encode, lookup, step};
+use std::io::{self, Read, Write};
+use std::hint::black_box;
+use std::time::Instant;
+
+fn number(b: &[u8], i: &mut usize, width: usize) -> u64 {
+    assert!(*i + width <= b.len());
+    let mut n = 0u64;
+    for j in 0..width {
+        n |= (b[*i + j] as u64) << (8 * j);
+    }
+    *i += width;
+    n
+}
+
+fn key(b: &[u8], i: &mut usize) -> Key {
+    Key {
+        iface: number(b, i, 4) as u32,
+        vlan: number(b, i, 2) as u16,
+        ip: number(b, i, 4) as u32,
+    }
+}
+
+fn report(s: &State, a: Action, out: &mut Vec<u8>) {
+    out.extend_from_slice(&s.now.to_le_bytes());
+    out.push(a.kind);
+    out.extend_from_slice(&a.mac.to_le_bytes());
+    match a.packet {
+        None => out.extend_from_slice(&0u32.to_le_bytes()),
+        Some(p) => {
+            out.extend_from_slice(&28u32.to_le_bytes());
+            out.extend_from_slice(&encode(p).unwrap());
+        }
+    }
+    out.extend_from_slice(&(s.cache.len() as u32).to_le_bytes());
+    for v in &s.cache {
+        out.extend_from_slice(&v.key.iface.to_le_bytes());
+        out.extend_from_slice(&v.key.vlan.to_le_bytes());
+        out.extend_from_slice(&v.key.ip.to_le_bytes());
+        out.extend_from_slice(&v.mac.to_le_bytes());
+        out.extend_from_slice(&v.at.to_le_bytes());
+        out.push(v.fixed as u8);
+    }
+}
+
+fn input_bytes() -> Vec<u8> {
+    let mut b = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let mut input = io::stdin();
+    loop {
+        let n = input.read(&mut chunk).unwrap();
+        if n == 0 { break; }
+        assert!(b.len() + n <= 20 * 1024 * 1024);
+        b.extend_from_slice(&chunk[..n]);
+    }
+    b
+}
+
+fn codec() {
+    let b = input_bytes();
+    let mut i = 0;
+    let mut out = Vec::new();
+    while i < b.len() {
+        let n = number(&b, &mut i, 4) as usize;
+        assert!(n <= 65535 && i + n <= b.len());
+        match decode(&b[i..i+n]) {
+            None => out.push(0),
+            Some(p) => {
+                out.push(1);
+                out.push(p.op);
+                out.extend_from_slice(&p.sha.to_le_bytes());
+                out.extend_from_slice(&p.spa.to_le_bytes());
+                out.extend_from_slice(&p.tha.to_le_bytes());
+                out.extend_from_slice(&p.tpa.to_le_bytes());
+                out.extend_from_slice(&encode(p).unwrap());
+            }
+        }
+        i += n;
+    }
+    io::stdout().write_all(&out).unwrap();
+}
+
+fn replay() {
+    let b = input_bytes();
+    let mut i = 0;
+    let ttl = number(&b, &mut i, 8);
+    let capacity = number(&b, &mut i, 4) as u32;
+    let strict = number(&b, &mut i, 1);
+    let count = number(&b, &mut i, 4);
+    assert!(capacity <= 4096 && count <= 4096 && strict <= 1);
+    let mut trusted = Vec::new();
+    for _ in 0..count {
+        let k = key(&b, &mut i);
+        let mac = number(&b, &mut i, 8);
+        trusted.push(Entry { key: k, mac, at: 0, fixed: true });
+    }
+    let mut s = State { now: 0, ttl, capacity, strict: strict != 0, cache: Vec::new(), trusted };
+    let mut out = Vec::new();
+    let mut events = 0usize;
+    while i < b.len() {
+        events += 1;
+        assert!(events <= 100000);
+        let kind = number(&b, &mut i, 1) as u8;
+        let now = number(&b, &mut i, 8);
+        let k = key(&b, &mut i);
+        let mac = number(&b, &mut i, 8);
+        let n = number(&b, &mut i, 4) as usize;
+        assert!(n <= 65535 && i + n <= b.len());
+        let payload = b[i..i+n].to_vec();
+        i += n;
+        let (next, action) = step(s, &Event { kind, now, key: k, mac, payload });
+        s = next;
+        report(&s, action, &mut out);
+        if out.len() >= 65536 {
+            io::stdout().write_all(&out).unwrap();
+            out.clear();
+        }
+    }
+    io::stdout().write_all(&out).unwrap();
+}
+
+// Keep the timing loop in the same executable to exclude process startup.
+fn bench() {
+    let packet = arp::Packet { op: 1, sha: 0x020000000001, spa: 0xc0000001, tha: 0, tpa: 0xc0000002 };
+    let bytes = encode(packet).unwrap();
+    let loops = 1000000u32;
+    let start = Instant::now();
+    for _ in 0..loops {
+        let _ = black_box(encode(black_box(packet)));
+    }
+    let ns = start.elapsed().as_nanos();
+    println!("Encode {loops} {ns}");
+    let start = Instant::now();
+    for _ in 0..loops {
+        let _ = black_box(decode(black_box(&bytes)));
+    }
+    let ns = start.elapsed().as_nanos();
+    println!("Decode {loops} {ns}");
+    for &n in &[1u32, 16, 64, 256, 1024] {
+        let mut s = State { now: 0, ttl: 100, capacity: n, strict: false,
+            cache: Vec::new(), trusted: Vec::new() };
+        for i in 0..n {
+            let k = Key { iface: 1, vlan: 10, ip: 0xc0000001 + i };
+            let x = Entry { key: k, mac: 0x020000000001 + i as u64, at: 0, fixed: false };
+            s.cache.push(x);
+            s.trusted.push(x);
+        }
+        for &mode in &[0u8, 1, 2, 3] {
+            s.strict = mode == 3;
+            let name = match mode { 0 => "hit", 1 => "miss", 2 => "expired", _ => "strict_hit" };
+            let ip = if mode == 1 { 0xc0000001 + n } else { 0xc0000000 + n };
+            let k = Key { iface: 1, vlan: 10, ip };
+            let t = if mode == 2 { 100 } else { 1 };
+            assert!(lookup(&s, k, t).is_some() == (mode == 0 || mode == 3));
+            let loops = 10000 + 5000000 / n;
+            let start = Instant::now();
+            for _ in 0..loops {
+                let _ = black_box(lookup(black_box(&s), black_box(k), black_box(t)));
+            }
+            let ns = start.elapsed().as_nanos();
+            println!("Lookup/{name}/{n} {loops} {ns}");
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() == 1 { replay(); }
+    else if args.len() == 2 && args[1] == "--codec" { codec(); }
+    else if args.len() == 2 && args[1] == "--bench" { bench(); }
+    else { std::process::exit(2); }
+}

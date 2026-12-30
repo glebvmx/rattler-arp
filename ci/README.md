@@ -1,0 +1,67 @@
+# CI and source releases
+
+[CI](../.github/workflows/ci.yml) checks the pull request head for PRs targeting
+`main` and the event commit for pushes and manual runs on `main`. The checks
+require the project documents, clean Go formatting, `go vet ./...` and
+`go test -count=1 ./...` with Go 1.27.5.
+
+Before merging, verify that the reviewed head includes the current `main`.
+If the base has advanced, update the branch and repeat review and checks on
+the new head. Require an unchanged base and an exact head at merge time.
+
+## Stand evidence
+
+Run the [proof checks](../PROOFS.md) on the stand for the exact candidate
+commit. Keep the stand logs and the manifest used for the run. After a passing
+run the authorized owner records a successful commit status through the
+approved direct-user channel. Use context `rattler-arp/stand` and description
+`proofs=<digest>`, where the digest is the lowercase SHA-256 of the manifest
+bytes at that commit. From a clean checkout, compute the description with
+
+```sh
+printf 'proofs=%s\n' "$(sha256sum ci/stand/proofs.sha256 | cut -d ' ' -f 1)"
+```
+
+A separate job checks the latest status for this context and commit. It
+requires user `glebvmx` (40228716) and rejects bot or app attribution. The API
+may omit app metadata, so verify direct owner authorization before posting.
+A missing or pending result is checked immediately and every 30 seconds for
+up to 45 minutes. Other failures stop the job. After correcting the evidence,
+rerun the failed job. Set `stand_once` on a manual check for a single lookup.
+
+Only the pinned, standalone [reader](status/main.go) receives the read-only
+token for the lookup. Its build runs outside the checkout with modules, workspaces
+and cgo disabled. Review reader and workflow changes together. When the reader
+changes, update its SHA-256 pin in the workflow after formatting and review.
+
+## One source archive for v0.1.0
+
+1. Verify the final `main` SHA and the stand result for that SHA. Check the
+   package registry, releases, tags, CI history and outstanding jobs. Reuse
+   any existing pinned archive. Record the version, source and changed inputs.
+2. Through the approved direct-user channel, `glebvmx` creates exactly one
+   release draft with `tag_name=v0.1.0`, `draft=true` and `target_commitish`
+   set to the full 40-character commit SHA. Leave its assets empty and the
+   Git tag absent. Record the numeric release ID.
+3. As `glebvmx`, dispatch `ci.yml` **once** on `main` with `package=true`,
+   `draft_id` set to that decimal ID, and optionally `stand_once=true`.
+   Automatic runs and retries skip packaging. A previous dispatch named
+   `Package v0.1.0 draft <ID>` blocks the same reservation, even if cancelled
+   or unsuccessful. Do not delete prior runs or recreate the draft to retry.
+4. Before archiving, the pinned reader checks the current run, dispatch
+   history, draft and tag under the version's concurrency lock. It uses
+   `actions: read` and `contents: write` because [listing drafts requires push access](https://docs.github.com/en/rest/releases/releases#list-releases). The pinned reader only performs GET requests. If the draft is inaccessible or
+   history is incomplete, packaging stops. The filtered history lookup
+   also stops at the 1,000-result API limit. Reconcile any interruption with
+   the run and reservation before taking further action.
+5. Record the exact source SHA, workflow run, artifact URL and the SHA-256
+   printed for `rattler-arp-0.1.0.tar.gz`. The package job also exposes the
+   digest, filename and commit in the `Source archive SHA-256` check annotation.
+   Download the single `rattler-arp-v0.1.0` artifact and verify the inner
+   tarball against that pin.
+   The Actions download wrapper has its own digest. Retention is 90 days.
+6. Through the approved owner channel, tag the verified commit, publish the
+   original verified tarball and checksum via the reserved draft, and verify
+   the downloaded release asset against the recorded pin. CI does not create
+   statuses, tags or releases. Recover lost artifacts by their recorded pin.
+   Never rebuild this version.
