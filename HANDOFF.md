@@ -4,17 +4,17 @@
 
 ## Current baseline
 
-The v0.1.0 source tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v0.2.0 source tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
 
-Start with the [sample trace](simulator/sample.json). Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
+Start with the [Ethernet sample trace](simulator/sample-ethernet.json). Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
 
 ## Decisions to preserve
 
-- The payload boundary is exactly 28 bytes. The host supplies interface, VLAN, local identity, policy and monotonically advancing event time.
+- The payload boundary is exactly 28 bytes. Ethernet events carry a full frame without FCS and require a matching ingress VLAN. The host supplies interface, VLAN, local identity, policy and monotonically advancing event time.
 - A strict binding must match interface, VLAN, IP and MAC. Only the control plane may configure static entries. Each routing instance owns its state.
 - The clock can advance on a rejected receive, while the cache remains unchanged. Global Tick is the only cross-segment sweep.
 - The independent Go oracle uses a map. The Rattler implementation scans a vector. Prioritize verified lookup equivalence before optimizing the table.
-- HOP NOS Core remains an intended consumer. Confirm interface generation, VRF lifecycle, exclusive ownership and rollback before any live test. The next protocol milestone is the [Ethernet frame adapter](ROADMAP.md).
+- HOP NOS Core remains an intended consumer. Confirm interface generation, VRF lifecycle, exclusive ownership and rollback before any live test. The next protocol milestone is the [active resolver with bounded retries](ROADMAP.md).
 
 ## Pinned references
 

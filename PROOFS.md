@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/4a9f5feaff69629ac572328cc0b020eeab9be9d9) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/daf5bb66126c630ced2514d77e7e9c1f9bc6807c) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -21,14 +21,31 @@ Each row below is checked under the assumptions stated here. The final column li
 | P07 | [step_preserves](proofs/Cache.antt#L248-L255) preserves policy and consistent rows. [trusted_hit and strict_receive](proofs/Cache.antt#L275-L297) constrain hits and reject untrusted senders or report conflict. | Bypass strict policy. |
 | P08 | [expired_miss](proofs/Cache.antt#L12-L15) excludes a found dynamic row at or beyond TTL even before a sweep. | Make the deadline inclusive. |
 | P09 | [segment](proofs/Cache.antt#L141-L168) and `isolated` preserve the ordered projection on every other interface/VLAN. Global Tick is exempt. | Compare interfaces alone. |
+| P10 | [payload_length, untagged and tagged](proofs/Ethernet.antt) fix the accepted slice to exactly 28 bytes at offsets 14 or 18. The total [frame parser](src/lib.rt#L497) must prove its reads are in bounds. | Drop the last byte from the tagged slice. |
+| P11 | [tagged](proofs/Ethernet.antt) requires the configured VID to equal the low 12 TCI bits, VID below 4095, outer 0x8100 and inner 0x0806. Untagged input instead requires 0x0806 at offset 12. | Read only 11 VID bits. |
+| P12 | [decoded_frame and sender](proofs/Ethernet.antt) connect successful decoding to the envelope checks, including source equality with SHA and the destination policy. | Reverse the source MAC comparison. |
+| P13 | [egress_size](proofs/Ethernet.antt) gives 60 bytes for every successful encode. The [encoder contract](src/lib.rt#L550) specifies the output bytes, including zero padding. | Shorten tagged padding by one byte. |
+| P14 | [normalized and rejected_frame](proofs/Ethernet.antt) preserve the ingress key and require a rejected envelope on event 7 to yield rejection and an unchanged cache. The [adapter contract](src/lib.rt#L523) reduces the transition to the existing step. | Translate a received frame into an announcement. |
 
 [Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
 
+The [two-peer test](simulator/peers_test.go) feeds real worker output into the next worker. Both endpoints use strict mode. It checks a complete request, reply, lookup, exact expiry and rejection of a substituted VLAN. The worker uses a batch protocol, so the client replays its deterministic first request and compares its bytes before processing the reply. These are software endpoints. There is no NIC or live network in this test.
+
+The [Ethernet vectors](simulator/ethernet_test.go) use literal headers and payloads. They exercise VID 0 and 4094, untagged traffic, padding, nonzero PCP and DEI, length limits, malformed headers, conflicting senders and policy rejection. The Go property tests cover frame round trips. A universal Ethernet round-trip theorem is outside the claims above.
+
 The executable harness compared two seeded replays of 100,000 events each (seeds 1 and 826), half strict and half permissive. It checked the clock, actions, transmitted bytes and every cache entry after each step. Cache comparison is by key, with duplicate rejection. All eight action categories occurred under both policies. The [codec suite](simulator/codec_test.go) compared 2,312 records, including malformed lengths, swapped bytes, extreme fields, requests, replies and announcements. The [fixed wire examples](oracle/packet_test.go) are project-authored from the [RFC 826 format](https://www.rfc-editor.org/rfc/rfc826.html).
 
-Five 30-second Go fuzz runs on the development stand at the [initial test revision](https://github.com/glebvmx/rattler-arp/commit/e2e20044b7aafe8f6beafec63433945dac3f360a) found no discrepancy in the sampled inputs. Counts are observations, not coverage guarantees. Worker fuzzing includes the process boundary.
+The [v0.2.0 test suite](https://github.com/glebvmx/rattler-arp/commit/f646ee2fcef59957dc1ba1a6badbe08a674f9791) ran three fuzz targets with a 30-second budget each and one worker. All completed without a reported failure.
+
+| Target | Executions |
+| --- | ---: |
+| Go FuzzFrame | 1,369,199 |
+| Differential FuzzEthernet | 25,576 |
+| Differential FuzzWorker | 34,934 |
+
+The following five 30-second Go fuzz runs are historical results from the [v0.1.0 test suite](https://github.com/glebvmx/rattler-arp/commit/e2e20044b7aafe8f6beafec63433945dac3f360a). They found no discrepancy in the sampled inputs. Counts are observations, not coverage guarantees. Worker fuzzing includes the process boundary.
 
 | Target | Executions |
 | --- | ---: |
@@ -38,7 +55,7 @@ Five 30-second Go fuzz runs on the development stand at the [initial test revisi
 | Differential FuzzCodecWorker | 101,582 |
 | Differential FuzzWorker | 43,073 |
 
-[Measurements](benchmark/README.md) describe performance. No Linux neighbor interoperability, live packet transmission or HOP NOS Core integration was tested.
+[Measurements](benchmark/README.md) describe v0.1.0 payload and cache performance. No Linux neighbor interoperability, live packet transmission or HOP NOS Core integration was tested.
 
 ## Reproduce the checks
 

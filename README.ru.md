@@ -4,7 +4,7 @@
 
 Детерминированная библиотека Ethernet/IPv4 ARP. [Ядро Rattler](src/lib.rt) обрабатывает 28 байт ARP, ведёт кеш по интерфейсам и VLAN, ищет соседей и формирует пакеты. Контракты проверяет [AnTT](PROOFS.md). Независимая модель на Go сверяет поведение исполняемого файла на последовательностях событий.
 
-**v0.1.0 — исследовательская библиотека.** Она не открывает сетевые интерфейсы. Полные Ethernet-кадры, повторные запросы, защита адресов по RFC 5227 и интеграция с HOP NOS Core входят в [дорожную карту](ROADMAP.md).
+**В v0.2.0 библиотека поддерживает Ethernet II и один тег 802.1Q.** Она не открывает сетевые интерфейсы. Повторные запросы, защита адресов по RFC 5227 и интеграция с HOP NOS Core входят в [дорожную карту](ROADMAP.md).
 
 ## Пример
 
@@ -28,7 +28,8 @@ go test -count=1 ./...
 ```sh
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
-go run ./cmd/arp-sim -trace simulator/sample.json
+go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
+go test -count=1 -run '^TestEthernet' -v ./simulator
 go run ./cmd/arp-sim -seed 826 -steps 100000
 ```
 
@@ -36,12 +37,13 @@ go run ./cmd/arp-sim -seed 826 -steps 100000
 
 ## API
 
-Подключите модуль Bazel `rattler_arp` версии `0.1.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
+Подключите модуль Bazel `rattler_arp` версии `0.2.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
 
 - `decode` и `encode` работают с 28 байтами по [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html). Допустимость обучения проверяется отдельно.
 - `step(State, &Event) -> (State, Action)` возвращает новое состояние и действие. Ввод-вывод выполняет адаптер.
+- `ethernet_step` принимает события 7–9 с локальными интерфейсом, VLAN, IPv4 и MAC. `frame_payload` проверяет заголовок и возвращает 28 байт ARP либо пустой вектор. `encode_frame` формирует кадр длиной 60 байт без FCS. См. [правила обработки кадров](DESIGN.md#ethernet-ii-adapter) и [пример](simulator/sample-ethernet.json).
 - `lookup(&State, Key, u64) -> Option<u64>` проверяет время и политику при обращении.
 
-Поиск в первой версии линейный. В [парном замере](benchmark/README.md) поиск последней из 1 024 записей занял около 508 нс у Rattler и 26 нс у Go с хеш-таблицей.
+Поиск в первой версии линейный. В [парном замере v0.1.0](benchmark/README.md) поиск последней из 1 024 записей занял около 508 нс у Rattler и 26 нс у Go с хеш-таблицей.
 
 [Apache-2.0](LICENSE) · [Передача работы](HANDOFF.md)

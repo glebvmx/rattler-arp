@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.1.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.2.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -13,11 +13,14 @@ The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first 
 - Deliver an independent Go oracle, deterministic replay, malformed and boundary vectors, differential fuzzing and paired measurements.
 - Close [P01–P09](PROOFS.md#obligations) on the implementation. Require independent review, green CI, a verified source archive and a release digest.
 
-## v0.2.0–v0.5.0 — Full protocol path
+## v0.2.0 — Ethernet II and single-tag 802.1Q
+
+The [frame adapter](DESIGN.md#ethernet-ii-adapter) verifies the supplied VID, EtherType and link addresses, extracts the 28-byte message and generates padded output. The [AnTT record](PROOFS.md) and [end-to-end tests](simulator/README.md) document the boundary.
+
+## v0.3.0–v0.5.0 — Full protocol path
 
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |
-| v0.2.0 | Ethernet II, EtherType 0x0806, source/destination checks, untagged and 802.1Q frames, minimum-frame padding and an explicit FCS boundary | Frame vectors and safe extraction of exactly one ARP message. Prove that accepted VLAN metadata and payload match the parser result. |
 | v0.3.0 | Resolve a next hop on a cache miss. Coalesce requests, bound pending packets, retry, time out, rate-limit requests, revalidate stale neighbors and drain or discard the queue. | Deterministic loss and delayed-reply traces. Prove queue bounds, one completion per pending item and isolation of retries by key. Follow [RFC 1122 §2.3.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2). |
 | v0.4.0 | Implement [RFC 5227](https://www.rfc-editor.org/rfc/rfc5227.html) probing, randomized timing supplied explicitly, announcements, ongoing detection, defense and relinquishment. Handle probes with a zero sender IP without learning that address. | Check simultaneous probes, repeated conflicts, defense intervals and link changes. Prove that a tentative address cannot become usable before required checks. |
 | v0.5.0 | Generalize [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) hardware and protocol address lengths. Add explicit profile selection and separately configured Proxy ARP. | Prove length arithmetic, reject unsupported profiles safely, retain the IPv4 specialization and demonstrate that proxy replies require a matching rule. |
@@ -33,6 +36,8 @@ The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first 
 | v1.0.0 | Stabilize the production Ethernet/IPv4 profile and its public API | Publish an RFC requirement matrix, supported profiles, interoperability results, resource limits and an independent verification report. Require Core integration acceptance before claiming compatibility. |
 
 ## Evidence required at each milestone
+
+For every release from v0.2.0 onward, run the prior end-to-end scenarios and add one for the new capability. Use real worker output as the next peer’s input. Exercise success, rejection and recovery. Retain replay inputs, expected actions, cache snapshots and the exact tested revision. Begin live network tests only in an authorized isolated integration environment.
 
 Update the model, contracts and regression corpus together. List formal results, executable tests and integration observations separately. Retain failing seeds, exact input revisions, toolchain digests and release hashes. Extend the security analysis whenever an adapter, privilege or source of trust changes.
 

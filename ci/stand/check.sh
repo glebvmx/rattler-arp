@@ -64,7 +64,15 @@ go test -count=1 -v ./... >"$LOG_DIR/tests.log" 2>&1 || {
     exit 1
 }
 if grep -q -- '--- SKIP:' "$LOG_DIR/tests.log"; then exit 1; fi
+# Require both peer exchanges even when all remaining tests pass.
+for vid in 65535 100; do
+    grep -Fq -- "--- PASS: TestEthernetPeers/vlan=$vid " "$LOG_DIR/tests.log" || {
+        echo "Missing Ethernet peer exchange for VLAN $vid" >&2
+        exit 1
+    }
+done
 go run ./cmd/arp-sim -trace simulator/sample.json
+go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
     go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
 done
