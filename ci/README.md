@@ -70,8 +70,23 @@ Before publishing v1.0.0, verify the contract and trace against the [owner-appro
    Download the single `rattler-arp-v1.0.0` artifact and verify the inner
    tarball against that pin.
    The Actions download wrapper has its own digest. Retention is 90 days.
+   Follow the [archive comparison procedure](#archive-comparison) before publication.
 6. Through the approved owner channel, tag the verified commit, publish the
    original verified tarball and checksum via the reserved draft, and verify
    the published names, sizes, uploader, digests and target commit through the owner API. Compare both server digests with the retained files. If authorized to download the public assets, compare their bytes too. CI does not create
    statuses, tags or releases. Recover lost artifacts by their recorded pin.
    Never rebuild this version.
+
+## Archive comparison
+
+Use a fresh private directory on the stand. Check the ZIP digest from the first packaging run, require exactly the named tarball and verify its SHA-256 against the job annotation. Use `git get-tar-commit-id` on the decompressed stream and require the verified merge SHA. Before extracting, require only regular files and directories under the version prefix, with no absolute paths, traversal or duplicate files. Compare the sorted file list after removing the prefix with `git ls-tree -r --name-only` at the merge. Compare the bytes and executable bit of every file with that clean checkout.
+
+Use `check.sh` on Git checkouts only. For the extracted tree, reuse the pinned worker from the verified checkout. Run the Go suite, isolated Linux tests and CLI replays with the same environment and test selections as [the stand](stand/check.sh). Fail on skips. Extract the same evidence lines in test order and preserve their terminating newlines. Check the tracked bytes again after testing.
+
+Compare the following files with `cmp` from PR to merge and from merge to archive. For this release require exactly 124 JSON lines in total, even where the general stand script only requires a minimum.
+
+* `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`
+* `indexed.jsonl`, `core.jsonl`, `linux.jsonl`, `core-linux.jsonl`, `ipv4.jsonl`
+* Separately compare `shadow.json`, `shadow-linux.json` and `ipv4.log`.
+
+For a portable digest, run `LC_ALL=C bash -c 'sha256sum *.jsonl shadow.json shadow-linux.json ipv4.log | sha256sum'` inside each evidence directory. This digest complements the commit-specific stand receipt. It covers the replay outputs only.
