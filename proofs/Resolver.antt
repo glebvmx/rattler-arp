@@ -1,0 +1,127 @@
+from RattleGenerated.Prelude use Bool, List, None, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ, ◌&&◌, ◌||◌, ◌∷◌, ◌+◌, ◌-◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌<◌
+from Rattle.arp.specs use State, Event, Slot, Resolution, resolve, eligible, same, rejected, ticket_id, lookup, due
+
+abbrev pub outcome : State → Slot → Event → Resolution
+outcome s q e = (resolve s q e).1
+
+abbrev pub queue : Slot → List ℕ
+queue q = cond q.pending [ q.high ] []
+
+abbrev pub held : Slot → ℕ → ℕ
+held q n = cond (q.pending && eqb q.high n) 1 0
+
+abbrev pub issued : State → Slot → Event → ℕ → ℕ
+issued s q e n = cond (leb s.now e.now && eligible q e && eqb (ticket_id e.payload) n) 1 0
+
+abbrev pub terminals : Resolution → ℕ → ℕ
+terminals r n = cond (eqb r.replaced n) 1 0 + cond (eqb r.completed n) 1 0
+
+-- P15. Pending is a one-place queue. No fourth request can be scheduled.
+pub bounded : (s : State) (q : Slot) (e : Event) → q.attempts ≤ 3 →
+    ((outcome s q e).slot.attempts ≤ 3) × ((outcome s q e).slot.key ≡ q.key)
+bounded s q e bound = (grind_qf, grind_qf)
+
+-- P16. Every accepted ID is held or reported exactly once, including when
+-- an old packet is discarded and the new packet is served on the same step.
+pub balance : (s : State) (q : Slot) (e : Event) (n : ℕ) → 0 < n →
+    held q n + issued s q e n ≡ held (outcome s q e).slot n + terminals (outcome s q e) n
+balance s q e n positive = grind_qf
+
+pub monotone : (s : State) (q : Slot) (e : Event) → q.high ≤ (outcome s q e).slot.high
+monotone s q e = grind_qf
+
+-- P17. Polling any other key cannot consume a retry, a packet or a timer.
+pub isolated : (s : State) (q : Slot) (e : Event) → same q.key e.key ≡ false →
+    outcome s q e ≡ rejected q
+isolated s q e other = grind_qf
+
+pub spaced : (s : State) (q : Slot) (e : Event) → q.sent ≡ true →
+    (outcome s q e).action.kind ≡ 5 → 1000 ≤ e.now - q.at
+spaced s q e sent request = grind_qf
+
+-- Arbitrary cache snapshots between polls cover every interleaving of
+-- receive, tick and administration. Only resolve can change the slot.
+abbrev pub Trace : Type 0
+Trace = List (State × Event)
+
+abbrev pub last : Slot → Trace → Slot
+last q [] = q
+last q (x ∷ xs) = last (outcome x.0 q x.1).slot xs
+
+abbrev pub admissions : Slot → Trace → ℕ → ℕ
+admissions q [] n = 0
+admissions q (x ∷ xs) n =
+    issued x.0 q x.1 n + admissions (outcome x.0 q x.1).slot xs n
+
+abbrev pub reports : Slot → Trace → ℕ → ℕ
+reports q [] n = 0
+reports q (x ∷ xs) n =
+    terminals (outcome x.0 q x.1) n + reports (outcome x.0 q x.1).slot xs n
+
+pub conservation : (q : Slot) (xs : Trace) (n : ℕ) → 0 < n →
+    held q n + admissions q xs n ≡ held (last q xs) n + reports q xs n
+conservation q [] n pos = refl
+conservation q (x ∷ xs) n pos =
+    omega (balance x.0 q x.1 n pos, conservation (outcome x.0 q x.1).slot xs n pos)
+
+pub budget : (s : State) (q : Slot) (e : Event) (n : ℕ) → 0 < n →
+    issued s q e n + cond (ltb (outcome s q e).slot.high n) 1 0 ≤ cond (ltb q.high n) 1 0
+budget s q e n pos = grind_qf
+
+pub unique : (q : Slot) (xs : Trace) (n : ℕ) → 0 < n →
+    admissions q xs n ≤ cond (ltb q.high n) 1 0
+unique q [] n pos = omega
+unique q (x ∷ xs) n pos =
+    omega (budget x.0 q x.1 n pos, unique (outcome x.0 q x.1).slot xs n pos)
+
+pub at_most_once : (q : Slot) (xs : Trace) (n : ℕ) → 0 < n → reports q xs n ≤ 1
+at_most_once q xs n pos =
+    let limit : held q n + cond (ltb q.high n) 1 0 ≤ 1 = grind_qf in
+    omega (conservation q xs n pos, unique q xs n pos, limit)
+
+pub drained : (q : Slot) (xs : Trace) (n : ℕ) → 0 < n → q.pending ≡ false →
+    admissions q xs n ≡ 1 → (last q xs).pending ≡ false → reports q xs n ≡ 1
+drained q xs n pos empty accepted idle =
+    let before : held q n ≡ 0 = grind_qf in
+    let after : held (last q xs) n ≡ 0 = grind_qf in
+    omega (conservation q xs n pos, before, after, accepted)
+
+pub progress : (s : State) (q : Slot) (e : Event) → s.now ≤ e.now →
+    eligible q e ≡ true → ticket_id e.payload ≡ 0 → q.pending ≡ true → due q e.now ≡ true →
+    (outcome s q e).slot.pending ≡ true →
+    (q.attempts < (outcome s q e).slot.attempts) × ((outcome s q e).slot.attempts ≤ 3)
+progress s q e time ok poll waiting ready stays = (grind_qf, grind_qf)
+
+pub capacity : (q : Slot) (xs : Trace) → length (queue (last q xs)) ≤ 1
+capacity q xs = grind_qf
+
+pub hit : (s : State) (q : Slot) (e : Event) →
+    (outcome s q e).action.kind ≡ 1 →
+    lookup s q.key e.now ≡ Some (outcome s q e).action.mac
+hit s q e served = grind_qf
+
+pub rearmed : (s : State) (q : Slot) (e : Event) →
+    (outcome s q e).action.kind ≡ 5 →
+    ((outcome s q e).slot.sent ≡ true) × ((outcome s q e).slot.at ≡ e.now) ×
+    (same q.key e.key ≡ true)
+rearmed s q e request = (grind_qf, grind_qf, grind_qf)
+
+abbrev pub Stable : Slot → Resolution → Type 0
+Stable q r = r.action.kind ≢ 5 → (r.slot.sent ≡ q.sent) × (r.slot.at ≡ q.at)
+
+pub clock_split : (q : Slot) (c : Bool) {a b : State × Resolution} →
+    Stable q a.1 → Stable q b.1 → Stable q (cond c a b).1
+clock_split q true l r = l
+clock_split q false l r = r
+
+pub input_split : (q : Slot) (c : Bool) {a b : Resolution} →
+    Stable q a → Stable q b → Stable q (cond c a b)
+input_split q true l r = l
+input_split q false l r = r
+
+pub cooldown : (s : State) (q : Slot) (e : Event) →
+    (outcome s q e).action.kind ≢ 5 →
+    ((outcome s q e).slot.sent ≡ q.sent) × ((outcome s q e).slot.at ≡ q.at)
+cooldown s q e =
+    clock_split q (ltb e.now s.now) (λ _. (refl, refl))
+        (input_split q (eligible q e) (λ quiet. (grind_qf, grind_qf)) (λ _. (refl, refl)))

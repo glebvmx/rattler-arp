@@ -561,3 +561,116 @@ pub fn encode_frame(p: Packet, vlan: u16) -> Option<Vec<u8>>
         }
     }
 }
+
+/// One persistent slot per neighbor. The host owns the referenced packet.
+#[derive(Clone, Copy)]
+pub struct Slot {
+    pub key: Key,
+    pub high: u64,
+    pub pending: bool,
+    pub attempts: u8,
+    pub sent: bool,
+    pub at: u64,
+}
+
+impl Model for Slot {
+    ghost Value = { specs.Slot };
+    ghost Slot = {
+        λ key high pending attempts sent at. record {
+            key = key; high = high; pending = pending;
+            attempts = attempts; sent = sent; at = at;
+        }
+    };
+}
+
+#[derive(Clone, Copy)]
+pub struct Resolution {
+    pub slot: Slot,
+    pub action: Action,
+    pub replaced: u64,
+    pub completed: u64,
+}
+
+impl Model for Resolution {
+    ghost Value = { specs.Resolution };
+    ghost Resolution = {
+        λ slot action replaced completed. record {
+            slot = slot; action = action; replaced = replaced; completed = completed;
+        }
+    };
+}
+
+fn due(q: Slot, t: u64) -> bool
+    ensures { result ≡ specs.due q t }
+{
+    !q.sent || (q.at <= t && t - q.at >= 1000)
+}
+
+fn admit(mut q: Slot, t: u64, ticket: u64) -> (Slot, u64)
+    ensures { result ≡ specs.admit q t ticket }
+{
+    if ticket == 0 { return (q, 0); }
+    let replaced = if q.pending { q.high } else { 0 };
+    if q.pending && q.attempts >= 3 && due(q, t) { q.attempts = 0; }
+    q.pending = true;
+    q.high = ticket;
+    (q, replaced)
+}
+
+fn service(mut q: Slot, t: u64, cached: Action, p: Packet, replaced: u64) -> Resolution
+    ensures { result ≡ specs.service q t cached p replaced }
+{
+    if q.pending {
+        if cached.kind == 1 || t == 18446744073709551615 || (q.attempts >= 3 && due(q, t)) {
+            q.pending = false;
+            q.attempts = 0;
+            return Resolution { slot: q, action: cached, replaced, completed: q.high };
+        }
+        if due(q, t) {
+            q.sent = true;
+            q.at = t;
+            q.attempts += 1;
+            return Resolution { slot: q, action: tx(5, p), replaced, completed: 0 };
+        }
+    }
+    Resolution { slot: q, action: signal(0), replaced, completed: 0 }
+}
+
+fn rejected(q: Slot) -> Resolution
+    ensures { result ≡ specs.rejected q }
+{
+    Resolution { slot: q, action: signal(3), replaced: 0, completed: 0 }
+}
+
+fn ticket_id(b: &[u8]) -> u64
+    requires { length b.now ≡ 12 }
+    ensures { result ≡ specs.ticket_id b.now }
+{
+    u64::from_be_bytes([b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11]])
+}
+
+fn schedule(s: &State, q: Slot, e: &Event) -> Resolution
+    ensures { result ≡ specs.schedule s.now q e.now }
+{
+    if e.kind != 10 || !equal(q.key, e.key) || !valid_key(e.key) ||
+            !valid_mac(e.mac) || e.payload.len() != 12 { return rejected(q); }
+    let local = read_ip(&e.payload, 0);
+    let ticket = ticket_id(&e.payload);
+    if !valid_ip(local) || local == e.key.ip || (ticket != 0 && ticket <= q.high) {
+        return rejected(q);
+    }
+    let p = Packet { op: 1, sha: e.mac, spa: local, tha: 0, tpa: e.key.ip };
+    let (next, replaced) = admit(q, s.now, ticket);
+    service(next, s.now, query(s, e.key), p, replaced)
+}
+
+/// Kind 10 addresses the remote key. Supply local IPv4 and a monotone
+/// per-key ticket in network byte order. Zero polls without enqueuing.
+pub fn resolve(mut s: State, q: Slot, e: &Event) -> (State, Resolution)
+    ensures { result ≡ specs.resolve s q e.now }
+{
+    if e.now < s.now { return (s, rejected(q)); }
+    s.now = e.now;
+    let r = schedule(&s, q, e);
+    (s, r)
+}
