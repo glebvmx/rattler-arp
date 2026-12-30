@@ -10,7 +10,7 @@ A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) de
 
 A request from 192.0.2.2 arrives on interface 1, VLAN 10, at 100 ms. The target is local. With a matching trusted MAC and a 30 ms TTL the core returns a reply. A lookup hits at 129 ms and misses at 130 ms even if no timer has fired. A lookup on VLAN 20 misses throughout. See the [checked witness](proofs/Cache.antt) and [receive rules](DESIGN.md).
 
-Strict mode requires an exact IP/MAC pair on the ingress interface and VLAN. Rejecting a packet leaves the cache intact. A sender can still copy an allowed pair. [ARP provides no authentication](SECURITY.md).
+In strict mode, learning, replies to incoming requests, static installation and lookup hits require an exact IP/MAC pair on that interface and VLAN. Rejecting a packet leaves the cache intact. A sender can still copy an allowed pair. [ARP provides no authentication](SECURITY.md).
 
 ## Try the Go reference
 

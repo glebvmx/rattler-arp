@@ -274,3 +274,16 @@ func TestFutureTimestamp(t *testing.T) {
 	checkStep(t, s, Event{Kind: 1, Now: 10, Key: other}, Action{Kind: 1, MAC: otherMAC}, s.Cache)
 	checkStep(t, s, Event{Now: 10}, Action{}, map[Key]Entry{other: {otherMAC, 11, true}})
 }
+
+func TestReplaceAfterCapacityReduction(t *testing.T) {
+	// The caller may supply a cache larger than its current capacity.
+	s := State{TTL: 10, Capacity: 0, Cache: map[Key]Entry{peer: {peerMAC, 1, true}}}
+	replace := Event{Kind: eventConfigureStatic, Now: 11, Key: peer, MAC: otherMAC}
+	checkStep(t, s, replace, Action{Kind: actionRejected}, s.Cache)
+
+	s.Capacity = 1
+	s.Cache[other] = Entry{MAC: otherMAC, At: 2}
+	checkStep(t, s, replace, Action{Kind: actionRejected}, s.Cache)
+	replace.Now = 12
+	checkStep(t, s, replace, Action{}, map[Key]Entry{peer: {otherMAC, 12, true}})
+}

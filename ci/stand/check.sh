@@ -12,7 +12,7 @@ done
 mkdir -m 700 "$LOG_DIR"
 check_pins() {
     local manifest="$PWD/ci/stand/compiler.sha256"
-    (cd "$RATTLE_ROOT/.." && sha256sum --strict -c "$manifest")
+    (cd "$RATTLE_ROOT" && sed "s:  rattle/:  :" "$manifest" | sha256sum --strict -c -)
     echo "7f775b54bbec487efaf0f49ccda1d2ed02cd34f582edfdd6aeeec76e39ef585c  $(command -v bazel)" | sha256sum --strict -c -
     test "$(go env GOVERSION)" = go1.27.5
 }
@@ -39,8 +39,12 @@ build "${opts[@]}" //:proofs //wire:worker >"$LOG_DIR/build.log" 2>&1 || {
     tail -40 "$LOG_DIR/build.log" >&2
     exit 1
 }
-cmp "$RATTLE_ROOT/build/rattle" bazel-bin/external/rattle+/rattle
 check_proofs() {
+    # The proof rules invoke the Rattler driver. Check its Bazel copy and
+    # the exact overridden tree, including the pinned standalone AnTT.
+    test "$RATTLE_ROOT" -ef bazel-out/../external/rattle+
+    cmp "$RATTLE_ROOT/build/rattle" bazel-bin/external/rattle+/rattle
+    cmp "$RATTLE_ROOT/build/cargo/release/antt" bazel-out/../external/rattle+/build/cargo/release/antt
     sha256sum --strict -c ci/stand/proofs.sha256
     cmp bazel-bin/wire/worker bazel-bin/wire/worker.verdict
     test ! -s bazel-bin/wire/worker.verdict.axioms

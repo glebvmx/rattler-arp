@@ -28,7 +28,7 @@ Each row below is checked under the assumptions stated here. The final column li
 
 The executable harness compared two seeded replays of 100,000 events each (seeds 1 and 826), half strict and half permissive. It checked the clock, actions, transmitted bytes and every cache entry after each step. Cache comparison is by key, with duplicate rejection. All eight action categories occurred under both policies. The [codec suite](simulator/codec_test.go) compared 2,312 records, including malformed lengths, swapped bytes, extreme fields, requests, replies and announcements. The [fixed wire examples](oracle/packet_test.go) are project-authored from the [RFC 826 format](https://www.rfc-editor.org/rfc/rfc826.html).
 
-Five 30-second Go fuzz runs on the development stand found no discrepancy in the sampled inputs. Counts are observations, not coverage guarantees. Worker fuzzing includes the process boundary.
+Five 30-second Go fuzz runs on the development stand at the [initial test revision](https://github.com/glebvmx/rattler-arp/commit/e2e20044b7aafe8f6beafec63433945dac3f360a) found no discrepancy in the sampled inputs. Counts are observations, not coverage guarantees. Worker fuzzing includes the process boundary.
 
 | Target | Executions |
 | --- | ---: |

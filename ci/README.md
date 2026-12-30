@@ -5,6 +5,10 @@
 require the project documents, clean Go formatting, `go vet ./...` and
 `go test -count=1 ./...` with Go 1.27.5.
 
+Before merging, verify that the reviewed head includes the current `main`.
+If the base has advanced, update the branch and repeat review and checks on
+the new head. Require an unchanged base and an exact head at merge time.
+
 ## Stand evidence
 
 Run the [proof checks](../PROOFS.md) on the stand for the exact candidate
@@ -51,8 +55,10 @@ changes, update its SHA-256 pin in the workflow after formatting and review.
    also stops at the 1,000-result API limit. Reconcile any interruption with
    the run and reservation before taking further action.
 5. Record the exact source SHA, workflow run, artifact URL and the SHA-256
-   printed for `rattler-arp-0.1.0.tar.gz`. Download the single
-   `rattler-arp-v0.1.0` artifact and verify the inner tarball against that pin.
+   printed for `rattler-arp-0.1.0.tar.gz`. The package job also exposes the
+   digest, filename and commit in the `Source archive SHA-256` check annotation.
+   Download the single `rattler-arp-v0.1.0` artifact and verify the inner
+   tarball against that pin.
    The Actions download wrapper has its own digest. Retention is 90 days.
 6. Through the approved owner channel, tag the verified commit, publish the
    original verified tarball and checksum via the reserved draft, and verify

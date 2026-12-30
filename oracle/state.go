@@ -106,9 +106,14 @@ func (s *State) store(k Key, mac uint64, static bool) bool {
 	if !static && s.TTL == 0 {
 		return false
 	}
-	if _, exists := s.Cache[k]; !exists && uint64(len(s.Cache)) >= uint64(s.Capacity) {
+	remaining := len(s.Cache)
+	if _, exists := s.Cache[k]; exists {
+		remaining--
+	}
+	if uint64(remaining) >= uint64(s.Capacity) {
 		// Commit the purge only if the new binding fits.
 		kept := maps.Clone(s.Cache)
+		delete(kept, k)
 		s.purge(kept, &k)
 		if uint64(len(kept)) >= uint64(s.Capacity) {
 			return false

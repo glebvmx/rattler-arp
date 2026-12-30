@@ -13,7 +13,7 @@ Treat every ARP field as untrusted. A valid format establishes only that the mes
 | Situation | Intended behavior and residual risk |
 | --- | --- |
 | Ordinary learning | A sender can claim an address and change a dynamic mapping when learning is permitted. |
-| Strict policy | Only an exact IP/MAC pair on the configured interface and VLAN can pass. Unknown pairs are denied. An attacker copying both fields can still pass. |
+| Strict policy | Learning, replying to received requests, static installation and lookup hits require an exact IP/MAC pair on the configured interface and VLAN. Local Request and Announce commands do not consult this list. A claim on the local IP can signal a conflict before policy checks. Copying a trusted pair can still bypass the filter. |
 | Static mapping | Network traffic cannot change a configured binding. A stale administrative binding can still direct traffic to the wrong peer. |
 | Expiry | The supplied time controls freshness. A bad clock can delay expiry or make entries disappear early. |
 | Resource pressure | Bound cache size, trace lengths and processing budgets. Flood control and pending-packet limits are explicit milestones. |

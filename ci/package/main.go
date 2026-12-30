@@ -61,4 +61,5 @@ func main() {
 		log.Fatal(err)
 	}
 	fmt.Printf("source %s\n%s  %s\n", sha, pin, filename)
+	fmt.Printf("::notice title=Source archive SHA-256::%s  %s  %s\n", pin, filename, sha)
 }
