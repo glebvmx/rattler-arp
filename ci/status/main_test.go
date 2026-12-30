@@ -81,9 +81,9 @@ func TestInvalidInput(t *testing.T) {
 
 func TestReservation(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
-	const run = `{"id":77,"display_title":"Package v0.8.0 draft 12","head_sha":"` + sha + `","run_attempt":1}`
+	const run = `{"id":77,"display_title":"Package v0.9.1 draft 12","head_sha":"` + sha + `","run_attempt":1}`
 	const history = `{"total_count":1,"workflow_runs":[` + run + `]}`
-	const draft = `{"id":12,"draft":true,"tag_name":"v0.8.0","target_commitish":"` + sha +
+	const draft = `{"id":12,"draft":true,"tag_name":"v0.9.1","target_commitish":"` + sha +
 		`","author":{"login":"glebvmx","id":40228716,"type":"User"},"assets":[]}`
 	const releases = "[" + draft + "]"
 	const empty = "[]"
@@ -119,21 +119,21 @@ func TestReservation(t *testing.T) {
 		{"multiple drafts", "12", history, "[" + draft + "," + draft + "]", empty, false},
 		{"published", "12", history, with("true", "false"), empty, false},
 		{"wrong release", "12", history, with("12", "13"), empty, false},
-		{"wrong tag", "12", history, with("v0.8.0", "latest"), empty, false},
+		{"wrong tag", "12", history, with("v0.9.1", "latest"), empty, false},
 		{"wrong target", "12", history, with(sha, "main"), empty, false},
 		{"different commit", "12", history, with(sha, strings.Repeat("a", 40)), empty, false},
 		{"other author", "12", history, with("40228716", "1"), empty, false},
 		{"app attribution", "12", history, with("{", `{"performed_via_github_app":{},`), empty, false},
 		{"asset present", "12", history, with("[]", "[{}]"), empty, false},
 		{"unknown assets", "12", history, with("[]", "null"), empty, false},
-		{"tag exists", "12", history, releases, `[{"ref":"refs/tags/v0.8.0"}]`, false},
+		{"tag exists", "12", history, releases, `[{"ref":"refs/tags/v0.9.1"}]`, false},
 		{"tag unavailable", "12", history, releases, "null", false},
 		{"query failed", "12", history, releases, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const runs = "/actions/workflows/ci.yml/runs?event=workflow_dispatch&per_page=100&page=1"
 			const drafts = "/releases?per_page=100&page=1"
-			const tags = "/git/matching-refs/tags/v0.8.0"
+			const tags = "/git/matching-refs/tags/v0.9.1"
 			responses := map[string]string{runs: tc.runs, drafts: tc.releases, tags: tc.refs}
 			client := &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
 				path := strings.TrimPrefix(req.URL.String(), repository)

@@ -383,6 +383,7 @@ fn main() {
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
     else if args.len() == 2 && args[1] == "--scale" { scale(); }
+    else if args.len() == 2 && args[1] == "--core" { replay_core(); }
     else if args.len() == 2 && args[1] == "--indexed" { replay("--indexed"); }
     else { std::process::exit(2); }
 }
@@ -488,4 +489,114 @@ fn scale() {
             assert!(value == Some(0x040000000001 + 511));
         }
     }
+}
+
+// Version 1 of the local shadow replay protocol. The Go adapter validates the
+// whole trace before invoking us. Only the returned transcript leaves stdout.
+fn put_key(out: &mut Vec<u8>, k: Key) {
+    out.extend_from_slice(&k.iface.to_le_bytes());
+    out.extend_from_slice(&k.vlan.to_le_bytes());
+    out.extend_from_slice(&k.ip.to_le_bytes());
+}
+
+fn replay_core() {
+    let b = input_bytes();
+    let mut i = 0;
+    assert!(number(&b, &mut i, 1) == 1);
+    let ttl = number(&b, &mut i, 8);
+    let capacity = number(&b, &mut i, 4) as u32;
+    let n = number(&b, &mut i, 2);
+    assert!(capacity <= 64 && n > 0 && n <= 32);
+    let mut ports = Vec::new();
+    for _ in 0..n {
+        let vrf = number(&b, &mut i, 4) as u32;
+        let iface = number(&b, &mut i, 4) as u32;
+        let vlan = number(&b, &mut i, 2) as u16;
+        let peers = number(&b, &mut i, 1);
+        assert!(peers > 0 && peers <= 16);
+        let local = Key { iface, vlan, ip: 0 };
+        let port = arp::CorePort { vrf, generation: 0, revision: 0, active: false, local, mac: 0 };
+        let mut slots = Vec::new();
+        for _ in 0..peers {
+            let ip = number(&b, &mut i, 4) as u32;
+            slots.push(Slot { key: Key { iface, vlan, ip }, high: 0, pending: false,
+                attempts: 0, sent: false, at: 0 });
+        }
+        let state = State { now: 0, ttl, capacity, strict: false, cache: Vec::new(), trusted: Vec::new() };
+        ports.push((Some(state), port, slots));
+    }
+
+    let mut out = Vec::new();
+    let mut events = 0;
+    while i < b.len() {
+        events += 1;
+        let id = number(&b, &mut i, 2) as u16;
+        assert!(events <= 4096 && (id as usize) < ports.len());
+        let (state, port, slots) = &mut ports[id as usize];
+        let x = arp::CoreStamp {
+            vrf: number(&b, &mut i, 4) as u32,
+            generation: number(&b, &mut i, 8),
+            revision: number(&b, &mut i, 8),
+            strict: flag(&b, &mut i),
+        };
+        let count = number(&b, &mut i, 1);
+        assert!(count <= 64);
+        let mut rows = Vec::new();
+        for _ in 0..count {
+            let ip = number(&b, &mut i, 4) as u32;
+            let mac = number(&b, &mut i, 8);
+            let key = Key { iface: port.local.iface, vlan: port.local.vlan, ip };
+            rows.push(Entry { key, mac, at: 0, fixed: true });
+        }
+        let e = read_event(&b, &mut i);
+        assert!(e.payload.len() <= 2048);
+        // A missing peer still goes through core_step. The complete slot key
+        // must match before a resolution can change any state or clock.
+        let selected = slots.iter().position(|r| r.key.ip == e.key.ip).unwrap_or(0);
+        let (next, result) = arp::core_step(state.take().unwrap(), *port, slots[selected], x, rows, &e);
+        *port = result.endpoint;
+        let r = result.reply;
+        slots[selected] = r.slot;
+
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&port.vrf.to_le_bytes());
+        out.extend_from_slice(&port.generation.to_le_bytes());
+        out.extend_from_slice(&port.revision.to_le_bytes());
+        out.push(port.active as u8);
+        put_key(&mut out, port.local);
+        out.extend_from_slice(&port.mac.to_le_bytes());
+        out.push(next.strict as u8);
+        out.push(next.trusted.len() as u8);
+        for row in &next.trusted {
+            put_key(&mut out, row.key);
+            out.extend_from_slice(&row.mac.to_le_bytes());
+            out.extend_from_slice(&row.at.to_le_bytes());
+            out.push(row.fixed as u8);
+        }
+        out.push(slots.len() as u8);
+        for slot in slots {
+            let mut cancelled = 0;
+            if result.drain {
+                let (empty, id) = arp::core_cancel(*slot);
+                *slot = empty;
+                cancelled = id;
+            }
+            put_key(&mut out, slot.key);
+            out.extend_from_slice(&slot.high.to_le_bytes());
+            out.push(slot.pending as u8);
+            out.push(slot.attempts);
+            out.push(slot.sent as u8);
+            out.extend_from_slice(&slot.at.to_le_bytes());
+            out.extend_from_slice(&cancelled.to_le_bytes());
+        }
+        out.extend_from_slice(&r.replaced.to_le_bytes());
+        out.extend_from_slice(&r.completed.to_le_bytes());
+        report(&next, r.action, Some(port.local.vlan), &mut out);
+        *state = Some(next);
+        if out.len() >= 65536 {
+            io::stdout().write_all(&out).unwrap();
+            out.clear();
+        }
+    }
+    io::stdout().write_all(&out).unwrap();
 }

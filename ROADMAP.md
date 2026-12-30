@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.8.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+v0.9.1 adds offline comparison to the v0.8.0 baseline. See the [verification record](PROOFS.md) and [offline acceptance record](#offline-acceptance). Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -45,10 +45,25 @@ The optional [index](DESIGN.md#indexed-cache) bounds the two tables and preserve
 
 ## v0.9.0–v1.0.0 — HOP NOS Core and stabilization
 
+Review of the unpublished v0.9.0 candidate identified two gaps. The corrected v0.9.1 worker reports complete scoped policy rows and the comparison rejects unknown reference action codes before execution.
+
+The standalone [shadow adapter](CORE.md) and [synthetic E2E](simulator/README.md#core-shadow-replay) exercise the contract locally. The [sanitized LAN reconstruction](CORE.md#lan-renewal-trace) preserves a Core unicast decision and records the kernel's actions. The [owner decision](#offline-acceptance) covers offline comparison only.
+
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |
 | v0.9.0 | Validate the HOP NOS Core adapter contract with its owner. Cover per-VRF state, interface lifetimes, next-hop resolution, control-plane updates, telemetry and restart. | Replay sanitized Core traces through a standalone adapter. Compare actions in shadow mode before permitting packet transmission. Define rollback to the existing neighbor owner. |
 | v1.0.0 | Stabilize the production Ethernet/IPv4 profile and its public API | Publish an RFC requirement matrix, supported profiles, interoperability results, resource limits and an independent verification report. Require Core integration acceptance before claiming compatibility. |
+
+### Offline acceptance
+
+On 2026-12-30 the owner accepted the [version 1 contract](https://github.com/glebvmx/rattler-arp/blob/733605175bced572a04a401945d13a76aab869be/CORE.md) and the [sanitized LAN trace](simulator/core-linux.json) for the offline milestone. The decision closes the question left open in the contract document. The v0.9.1 files retain those exact bytes.
+
+| File | SHA-256 |
+| --- | --- |
+| `CORE.md` | `f65ce2bdbac9c6971f7fb25919fe84f7e2d7b914157f24fc9b8abc6a98561e95` |
+| `simulator/core-linux.json` | `9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc` |
+
+Linux supplied the reference frames on an isolated test network. The Core source informed the scenario. Live interoperability and transfer of neighbor ownership remain outside the decision. Shadow replay can stop by discarding its state while the current owner keeps serving traffic.
 
 ## Evidence required at each milestone
 
@@ -56,4 +71,4 @@ For every release from v0.2.0 onward, run the prior end-to-end scenarios and add
 
 Update the model, contracts and regression corpus together. List formal results, executable tests and integration observations separately. Retain failing seeds, exact input revisions, toolchain digests and release hashes. Extend the security analysis whenever an adapter, privilege or source of trust changes.
 
-This repository owns the ARP library and proposed adapter contract. Work inside HOP NOS Core follows its own review and deployment process.
+This repository owns the ARP library and offline adapter contract. Work inside HOP NOS Core follows its own review and deployment process.

@@ -168,7 +168,7 @@ The [live test](../linuxarp/peers_linux_test.go) requires Linux user and network
 ```sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
 export ARP_ORIG_NS="$(readlink /proc/self/ns/net)"
-unshare --user --map-root-user --net -- go test -count=1 -tags arpe2e -run '^TestLinuxPeers$' -v ./linuxarp
+unshare --user --map-root-user --net -- go test -count=1 -tags arpe2e -run '^TestLinux(Peers|Core)$' -v ./linuxarp
 ```
 
 The outer test namespace owns the worker socket. A second namespace owns Linux IPv4 on the peer end. The test first selects the wrong VLAN so Linux cannot resolve the endpoint. Then it restores the correct mapping, resolves in both directions and checks the worker cache against the peer's `ip neigh` result. It also reopens the port, adds and removes an IPv4 address and recreates the pair at the same index. Each new port starts with a miss. The stand retains one JSON record per path, including worker events, actions, expected cache snapshots and Linux observations. A separate port reaches the replay limit and checks that a copied handle also expires. Replay inputs use explicit ticks. Kernel neighbor state labels can vary with scheduling.
@@ -185,6 +185,22 @@ go test ./simulator -run '^$' -fuzz '^FuzzIndexedWorker$' -fuzztime 30s -paralle
 ```
 
 In the [peer exchange](indexed_peers_test.go), hosts 1, 17 and 33 share an index list. A static row and a live dynamic row fill the receiver. A second sender retries at expiry. A MAC change extends the first sender’s lease only under permissive learning. The requester consumes the actual retry reply and checks both learned and static mappings through expiry. Untagged and VLAN 100 exchanges each run with and without strict learning. The stand retains three records per case in `indexed.jsonl`.
+
+## Core shadow replay
+
+Use the [version 1 comparison format](../CORE.md) with the retained worker. Run from the repository root.
+
+```sh
+go run ./cmd/arp-shadow < simulator/sample-core.json
+go test -count=1 -v ./simulator -run '^TestCore'
+go test ./simulator -run '^$' -fuzz '^FuzzCoreWorker$' -fuzztime 30s -parallel 1
+```
+
+[RunCore](core.go) checks `--core` output against the independent Go model. The [peer suite](core_peers_test.go) runs strict and permissive exchanges on untagged links and VLAN 100, with simultaneous mappings in another VRF, on a second interface and on VLAN 0. It drops requests, delivers the actual retry, fills the cache, replaces policy, cancels two tickets, fences and rebinds the port. It compares a stale delivery with a replay of the same bytes under the current stamp. The fifth scenario moves an endpoint between VRFs on VLAN 4094 with a reply in flight.
+
+The stand retains 23 records in `core.jsonl`. Each record includes the input prefix and worker snapshots verified against Go. These records contain synthetic test expectations. The [CLI](../cmd/arp-shadow/main.go) separately requires reference decisions in the capture. The stand retains its sample output in `shadow.json`.
+
+The [LAN renewal reconstruction](../CORE.md#lan-renewal-trace) additionally records one complete capture in `core-linux.jsonl`. The stand compares it to [the fixture](core-linux.json), then runs the CLI and keeps `shadow-linux.json`. To replay it offline, run `go run ./cmd/arp-shadow < simulator/core-linux.json` from the repository root with the same worker.
 
 ## JSON input
 

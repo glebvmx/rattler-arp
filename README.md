@@ -4,7 +4,9 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
-**v0.8.0 adds an optional [cache index](DESIGN.md#indexed-cache).** It supports up to 4,096 cache entries and 4,096 trusted bindings. [AnTT checks](PROOFS.md#obligations) that the index preserves reference actions and state across finite traces. [Peer exchanges](simulator/README.md#indexed-cache) exercise collisions, expiry and recovery.
+**v0.9.1 includes an [offline shadow adapter for HOP NOS Core](CORE.md).** Replay ordered events for separate VRFs and interface lifetimes. Compare proposed actions and ticket retirements with a supplied reference. The adapter has no send or neighbor-write path. [Synthetic peer tests](simulator/README.md#core-shadow-replay) cover moves and restart. A [sanitized LAN renewal trace](CORE.md#lan-renewal-trace) compares proposals with ARP frames observed on isolated Linux. The owner [accepted the offline contract and trace](ROADMAP.md#offline-acceptance). Live integration remains unverified.
+
+**Optional [cache index](DESIGN.md#indexed-cache).** It supports up to 4,096 cache entries and 4,096 trusted bindings. [AnTT checks](PROOFS.md#obligations) that the index preserves reference actions and state across finite traces. [Peer exchanges](simulator/README.md#indexed-cache) exercise collisions, expiry and recovery.
 
 **[Linux adapter](DESIGN.md#linux-sessions).** A bound packet socket exchanges ARP with Linux. Link or IPv4 changes retire the session. Reusing the same interface index starts with an empty cache. Run the [two isolated Linux exchanges](simulator/README.md#linux-sessions) with a retained worker. This bounded adapter is intended for integration testing.
 
@@ -40,7 +42,8 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
-go test -count=1 -run '^Test(Ethernet|Resolver|ACD|Profile|Proxy|Inspection)' -v ./simulator
+go run ./cmd/arp-shadow < simulator/sample-core.json
+go test -count=1 -run '^Test(Ethernet|Resolver|ACD|Profile|Proxy|Inspection|Core)' -v ./simulator
 go run ./cmd/arp-sim -seed 826 -steps 100000
 ```
 
@@ -48,7 +51,7 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.8.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.9.1")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
 - `decode_profile` and `encode_profile` handle Request and Reply with four opaque addresses. For example, lengths 2 and 3 require exactly 18 bytes.
@@ -58,6 +61,7 @@ In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.8.0")`, a
 - [`acd_step(State, Acd, &Event)`](DESIGN.md#address-conflict-detection) returns the next cache state, detector and action. Route frame input through this transition once. Gate ordinary use of the candidate on `usable` and successful transmission of the first announcement.
 - [`resolve(State, Slot, &Event) -> (State, Resolution)`](DESIGN.md#next-hop-resolution) accepts a new ticket or polls a slot. After a reply, call `ethernet_step` and then poll the slot. Inspect both retirement fields on every call.
 - `publish` replaces the DHCP lease snapshot for one inspector. `inspect` handles scoped lookup, static administration and Ethernet receive. Carry both returned states forward even on rejection. See [publisher responsibilities](SECURITY.md#inspection-authority).
+- `core_step` checks the port, generation and revision. On a drain, apply `core_cancel` to each slot. See [the replay contract](CORE.md).
 - `session_step` handles bind, fence, receive, request and lookup for one interface lifetime. The [Go adapter](linuxarp/port_linux.go) owns sockets and checks worker output before sending.
 - `index(State)` constructs the owned index. Use `indexed_step` for payload and frame events, `indexed_lookup` for reads and `indexed_view` to inspect the reference state.
 - `lookup(&State, Key, u64) -> Option<u64>` checks time and policy immediately. Use `inspect` for lease enforcement.

@@ -1386,3 +1386,144 @@ pub fn indexed_step(mut q: Indexed, e: &Event) -> (Indexed, Action)
     let cache = bank(&state.cache);
     (Indexed { state, cache, trusted: q.trusted }, a)
 }
+
+/// One shadow endpoint per (VRF, interface, VLAN), with explicit lifetimes.
+#[derive(Clone, Copy)]
+pub struct CorePort {
+    pub vrf: u32,
+    pub generation: u64,
+    pub revision: u64,
+    pub active: bool,
+    pub local: Key,
+    pub mac: u64,
+}
+
+impl Model for CorePort {
+    ghost Value = { specs.CorePort };
+    ghost CorePort = {
+        λ vrf generation revision active local mac. record {
+            vrf = vrf; generation = generation; revision = revision;
+            active = active; local = local; mac = mac;
+        }
+    };
+}
+
+#[derive(Clone, Copy)]
+pub struct CoreStamp {
+    pub vrf: u32,
+    pub generation: u64,
+    pub revision: u64,
+    pub strict: bool,
+}
+
+impl Model for CoreStamp {
+    ghost Value = { specs.CoreStamp };
+    ghost CoreStamp = {
+        λ vrf generation revision strict. record {
+            vrf = vrf; generation = generation; revision = revision; strict = strict;
+        }
+    };
+}
+
+#[derive(Clone, Copy)]
+pub struct CoreOutput {
+    pub endpoint: CorePort,
+    pub reply: Resolution,
+    pub drain: bool,
+}
+
+impl Model for CoreOutput {
+    ghost Value = { specs.CoreOutput };
+    ghost CoreOutput = {
+        λ endpoint reply drain. record { endpoint = endpoint; reply = reply; drain = drain }
+    };
+}
+
+/// On drain the adapter applies this once to EVERY slot before the next event.
+/// Losing the last request time would let reconfiguration bypass cooldown.
+pub fn core_cancel(mut slot: Slot) -> (Slot, u64)
+    ensures { result ≡ specs.core_cancel slot }
+{
+    let cancelled = if slot.pending { slot.high } else { 0 };
+    slot.pending = false;
+    slot.attempts = 0;
+    (slot, cancelled)
+}
+
+fn core_result(endpoint: CorePort, slot: Slot, action: Action, drain: bool) -> CoreOutput
+    ensures { result ≡ specs.core_result endpoint slot action drain }
+{
+    let reply = Resolution { slot, action, replaced: 0, completed: 0 };
+    CoreOutput { endpoint, reply, drain }
+}
+
+fn core_scope(q: CorePort, x: CoreStamp, e: &Event) -> bool
+    ensures { result ≡ specs.core_scope q x e.now }
+{
+    q.vrf == x.vrf && same_link(q.local, e.key)
+}
+
+fn core_newer(q: CorePort, x: CoreStamp, kind: u8) -> bool
+    ensures { result ≡ specs.core_newer q x kind }
+{
+    (kind == 18 && x.generation > q.generation && x.revision > 0) ||
+        (kind == 19 && q.active && x.generation == q.generation && x.revision > q.revision)
+}
+
+fn core_current(q: CorePort, x: CoreStamp) -> bool
+    ensures { result ≡ specs.core_current q x }
+{
+    q.active && x.generation == q.generation && x.revision == q.revision
+}
+
+fn core_target(q: CorePort, slot: Slot, e: &Event) -> bool
+    ensures { result ≡ specs.core_target q slot e.now }
+{
+    e.kind == 10 && equal(e.key, slot.key) && e.mac == q.mac &&
+        e.payload.len() == 12 && read_ip(&e.payload, 0) == q.local.ip
+}
+
+fn core_data(s: State, q: CorePort, slot: Slot, e: &Event) -> (State, CoreOutput)
+    ensures { result ≡ specs.core_data s q slot e.now }
+{
+    if core_target(q, slot, e) {
+        let (state, reply) = resolve(s, slot, e);
+        return (state, CoreOutput { endpoint: q, reply, drain: false });
+    }
+    if e.kind <= 3 {
+        let (state, a) = step(s, e);
+        return (state, core_result(q, slot, a, false));
+    }
+    if e.kind == 7 && equal(e.key, q.local) && e.mac == q.mac {
+        let (state, a) = ethernet_step(s, e);
+        return (state, core_result(q, slot, a, false));
+    }
+    (s, core_result(q, slot, signal(3), false))
+}
+
+/// Kinds 18 and 19 replace the complete configuration from a trusted writer.
+/// The host supplies validated scoped bindings. Kind 20 retires the endpoint.
+/// A proposal has no authority to transmit or write the host neighbor table.
+pub fn core_step(s: State, mut q: CorePort, slot: Slot, x: CoreStamp,
+        trusted: Vec<Entry>, e: &Event) -> (State, CoreOutput)
+    ensures { result ≡ specs.core_step s q slot x trusted e.now }
+{
+    if !core_scope(q, x, e) { return (s, core_result(q, slot, signal(3), false)); }
+    if core_newer(q, x, e.kind) {
+        let active = e.now >= s.now && valid_key(e.key) && valid_mac(e.mac) && e.payload.len() == 0;
+        let endpoint = CorePort { vrf: q.vrf, generation: x.generation, revision: x.revision,
+            active, local: e.key, mac: e.mac };
+        let mut next = retire(s, e.now);
+        next.strict = active && x.strict;
+        if active { next.trusted = trusted; }
+        return (next, core_result(endpoint, slot, signal(if active { 0 } else { 3 }), true));
+    }
+    if !core_current(q, x) { return (s, core_result(q, slot, signal(3), false)); }
+    if e.kind == 20 {
+        q.active = false;
+        let mut next = retire(s, e.now);
+        next.strict = false;
+        return (next, core_result(q, slot, signal(0), true));
+    }
+    core_data(s, q, slot, e)
+}

@@ -28,9 +28,8 @@ func TestLinuxPeers(t *testing.T) {
 	}
 }
 
-func testLinuxPeer(t *testing.T, vlan uint16) {
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
-	defer cancel()
+func isolatedNetwork(t *testing.T, ctx context.Context) func(...string) string {
+	t.Helper()
 	run := func(args ...string) string {
 		t.Helper()
 		c, stop := context.WithTimeout(ctx, 5*time.Second)
@@ -48,6 +47,18 @@ func testLinuxPeer(t *testing.T, vlan uint16) {
 		run("ip", "-4", "route", "show", "table", "all") != "" ||
 		run("ip", "-6", "route", "show", "table", "all") != "" {
 		t.Fatal("expected a fresh, isolated test network namespace")
+	}
+	return run
+}
+
+func testLinuxPeer(t *testing.T, vlan uint16) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	run := isolatedNetwork(t, ctx)
+	origin := os.Getenv("ARP_ORIG_NS")
+	self, err := os.Readlink("/proc/self/ns/net")
+	if err != nil {
+		t.Fatal(err)
 	}
 	// Do not use named network namespaces or touch the host mount table.
 	child := exec.CommandContext(ctx, "unshare", "--net", "--", "sleep", "60")
