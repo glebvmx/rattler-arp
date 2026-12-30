@@ -1,5 +1,9 @@
 # ARP microbenchmarks
 
+For v0.8.0 see [cache scaling](scale/README.md) and the [latency, throughput and RSS results](scale/scale.md).
+
+## Original paired measurements
+
 The retained measurements cover v0.1.0 payload operations and cache lookup. They exclude the Ethernet adapter added in v0.2.0.
 
 [Seven-pair report](results/measurements.md) · [Raw logs](results/paired01) · [Checksums](results.sha256)

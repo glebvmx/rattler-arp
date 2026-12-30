@@ -62,5 +62,10 @@ negative_controls() (
     reject P38 retire '/^fn retire(/,/^}/s/s.trusted = Vec::new();//'
     reject P39 session_scope '/^fn session_scope(/,/^}/s/generation == q.generation/generation <= q.generation/'
     reject P40 session_scope '/^fn session_scope(/,/^}/s/e.mac == q.mac/e.mac != q.mac/'
+    reject P41 leaf '/^fn leaf(/,/^}/s/q.b, k/q.c, k/'
+    reject P42 indexed_allowed '/^fn indexed_allowed(/,/^}/s/v.mac == mac/v.mac != mac/'
+    reject P43 indexed_step '/^pub fn indexed_step(/,/^}/s/q.state.now = e.now;/q.state.now = 0;/'
+    reject P44 index '/^pub fn index(/,/^}/s/s.capacity > 4096/s.capacity >= 4096/'
+    reject P45 bank '/^fn bank(/,/^}/s/parts.a, false/parts.b, false/'
 )
 negative_controls

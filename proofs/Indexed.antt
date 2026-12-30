@@ -1,0 +1,162 @@
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.arp.specs use State, Entry, Key, Event, Action, Plan, same, valid, find, allowed, visible, lookup,
+    apply_event, step, adapt, ethernet_step, query, propose, signal, commit, install, binding, room, filter, keep,
+    remove, Quad, Bank, digit, lane, split_rows, bank, leaf, bank_find, Indexed, index, build_index, bounded,
+    indexed_allowed, indexed_visible, indexed_lookup, indexed_query, indexed_step, dispatch
+from std.Path use ap, sym, ◌∙◌
+
+-- P41. Stable partitioning preserves the first match even with duplicate
+-- keys, unrelated collisions and arbitrary initial ordering.
+pub routed : (xs : List Entry) (k : Key) (u : Bool) →
+    find (lane xs u (digit k u)) k ≡ find xs k
+routed [] k u = refl
+routed (x ∷ xs) k u =
+    go (eqb (digit x.key u) (digit k u)) refl (routed xs k u)
+  where
+    go : (b : Bool) → eqb (digit x.key u) (digit k u) ≡ b →
+        find (lane xs u (digit k u)) k ≡ find xs k →
+        find (cond b [ x ] [] ++ lane xs u (digit k u)) k ≡ find (x ∷ xs) k
+    go true eq ih = grind_qf
+    go false eq ih = grind_qf
+
+pub leaf_match : (xs : List Entry) (k : Key) →
+    leaf (split_rows xs false) k ≡ find xs k
+leaf_match xs k = grind_qf (routed xs k false)
+
+pub first_match : (xs : List Entry) (k : Key) →
+    bank_find (bank xs) k ≡ find xs k
+first_match xs k = grind_qf (routed xs k true,
+    leaf_match (lane xs true 0) k, leaf_match (lane xs true 1) k,
+    leaf_match (lane xs true 2) k, leaf_match (lane xs true 3) k)
+
+-- P42. Both lookups use the complete key, including in strict mode.
+pub policy : (s : State) (k : Key) (m : ℕ) →
+    indexed_allowed (build_index s) k m ≡ allowed s k m
+policy s k m = rw (first_match s.trusted k) refl
+
+pub visibility : (s : State) (k : Key) (t : ℕ) (v : Option Entry) →
+    indexed_visible (build_index s) k t v ≡ visible s k t v
+visibility s k t None = refl
+visibility s k t (Some v) = rw (policy s k v.mac) refl
+
+pub read_equal : (s : State) (k : Key) (t : ℕ) →
+    indexed_lookup (build_index s) k t ≡ lookup s k t
+read_equal s k t = rw (first_match s.cache k, visibility s k t (find s.cache k)) refl
+
+pub query_equal : (s : State) (k : Key) →
+    indexed_query (build_index s) k ≡ cond (valid k) (query s k) (signal 3)
+query_equal s k = rw (read_equal s k s.now) refl
+
+-- P43. Exact state and action refinement, including a clock rejection,
+-- invalid key, failed insert and Ethernet adaptation.
+pub read_action : (s : State) (e : Event) → e.kind ≡ 1 →
+    apply_event s e ≡ (s, indexed_query (build_index s) e.key)
+read_action s e is_read = rw (query_equal s e.key) (go (lookup s e.key s.now) refl)
+  where
+    go : (v : Option ℕ) → lookup s e.key s.now ≡ v →
+        apply_event s e ≡ (s, cond (valid e.key) (query s e.key) (signal 3))
+    go None h = grind_qf
+    go (Some m) h = grind_qf
+
+pub unchanged_policy : (s : State) (e : Event) → (step s e).0.trusted ≡ s.trusted
+unchanged_policy s e = grind_qf
+
+pub writes : (s : State) (e : Event) → (dispatch s e).0.trusted ≡ s.trusted
+writes s e = grind_qf (unchanged_policy s e, unchanged_policy s (adapt e))
+
+pub equivalent : (s : State) (e : Event) →
+    indexed_step (build_index s) e ≡ (build_index (dispatch s e).0, (dispatch s e).1)
+equivalent s e = go (eqb e.kind 1) refl
+  where
+    go : (is_read : Bool) → eqb e.kind 1 ≡ is_read →
+        indexed_step (build_index s) e ≡ (build_index (dispatch s e).0, (dispatch s e).1)
+    go true h = grind_qf (read_action (record s { now = e.now }) e grind_qf)
+    go false h = grind_qf (writes s e)
+
+abbrev pub linear_run : State → List Event → State × List Action
+linear_run s [] = (s, [])
+linear_run s (e ∷ es) = let r = dispatch s e in let t = linear_run r.0 es in (t.0, r.1 ∷ t.1)
+
+abbrev pub indexed_run : Indexed → List Event → Indexed × List Action
+indexed_run q [] = (q, [])
+indexed_run q (e ∷ es) = let r = indexed_step q e in let t = indexed_run r.0 es in (t.0, r.1 ∷ t.1)
+
+pub replay : (s : State) (es : List Event) →
+    indexed_run (build_index s) es ≡ (build_index (linear_run s es).0, (linear_run s es).1)
+replay s [] = refl
+replay s (e ∷ es) = rw (equivalent s e, replay (dispatch s e).0 es) refl
+
+-- P44. Bounded construction and preservation of the bound on each trace.
+pub accept : (s : State) (q : Indexed) → index s ≡ Some q →
+    (q ≡ build_index s) × (length s.cache ≤ s.capacity) ×
+    (s.capacity ≤ 4096) × (length s.trusted ≤ 4096)
+accept s q hit = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub filtered : (xs : List Entry) (k : Key) (m t d : ℕ) →
+    length (filter xs k m t d) ≤ length xs
+filtered [] k m t d = omega
+filtered (x ∷ xs) k m t d = go (keep x k m t d) (filtered xs k m t d)
+  where
+    go : (b : Bool) → length (filter xs k m t d) ≤ length xs →
+        length (cond b [ x ] [] ++ filter xs k m t d) ≤ length (x ∷ xs)
+    go true h = omega h
+    go false h = omega h
+
+pub one_more : (xs : List Entry) (v : Entry) → length (xs ++ [ v ]) ≡ length xs + 1
+one_more [] v = refl
+one_more (x ∷ xs) v = omega (one_more xs v)
+
+pub commit_size : (s : State) (e : Event) (p : Plan) →
+    bounded s ≡ true → bounded (commit s e p).0 ≡ true
+commit_size s e p h = let v = binding s e p in grind_qf (one_more (room s v.key) v)
+
+pub event_size : (s : State) (e : Event) →
+    bounded s ≡ true → bounded (apply_event s e).0 ≡ true
+event_size s e h = grind_qf (filtered s.cache e.key 0 s.now s.ttl,
+    filtered s.cache e.key 1 s.now s.ttl, commit_size s e (propose s e) h)
+
+pub step_size : (s : State) (e : Event) → bounded s ≡ true → bounded (step s e).0 ≡ true
+step_size s e h = grind_qf (event_size (record s { now = e.now }) e h)
+
+pub trace_size : (s : State) (es : List Event) → bounded s ≡ true → bounded (linear_run s es).0 ≡ true
+trace_size s [] h = h
+trace_size s (e ∷ es) h = trace_size (dispatch s e).0 es
+    (grind_qf (step_size s e h, step_size s (adapt e) h))
+
+pub admitted_replay : (s : State) (q : Indexed) (es : List Event) →
+    index s ≡ Some q →
+    (indexed_run q es ≡ (build_index (linear_run s es).0, (linear_run s es).1)) ×
+    (bounded (indexed_run q es).0.state ≡ true)
+admitted_replay s q es h =
+    let law = ap (λ z. indexed_run z es) (accept s q h).0 ∙ replay s es in
+    (law, rw law (trace_size s es grind_qf))
+
+-- P45. Each bank has exactly one extra row per canonical row.
+abbrev pub width : Quad → ℕ
+width p = length p.a + length p.b + length p.c + length p.d
+
+abbrev pub rows : Bank → ℕ
+rows b = width b.a + width b.b + width b.c + width b.d
+
+pub lane_length : (x : Entry) (xs : List Entry) (u : Bool) (i : ℕ) →
+    length (lane (x ∷ xs) u i) ≡ cond (eqb (digit x.key u) i) 1 0 + length (lane xs u i)
+lane_length x xs u i = go (eqb (digit x.key u) i)
+  where
+    go : (b : Bool) →
+        length (cond b [ x ] [] ++ lane xs u i) ≡ cond b 1 0 + length (lane xs u i)
+    go true = omega
+    go false = omega
+
+pub partition_size : (xs : List Entry) (u : Bool) → width (split_rows xs u) ≡ length xs
+partition_size [] u = refl
+partition_size (x ∷ xs) u = grind_qf (partition_size xs u, lane_length x xs u 0,
+    lane_length x xs u 1, lane_length x xs u 2, lane_length x xs u 3)
+
+pub bank_size : (xs : List Entry) → rows (bank xs) ≡ length xs
+bank_size xs = rw (partition_size (lane xs true 0) false, partition_size (lane xs true 1) false,
+    partition_size (lane xs true 2) false, partition_size (lane xs true 3) false) (partition_size xs true)
+
+pub storage : (s : State) (q : Indexed) → index s ≡ Some q →
+    length q.state.cache + length q.state.trusted + rows q.cache + rows q.trusted ≤ 16384
+storage s q h = rw (accept s q h).0 (grind_qf (bank_size s.cache, bank_size s.trusted))

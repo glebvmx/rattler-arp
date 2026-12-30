@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/a8d6569c281e2066d69b8f315011f6ea1029581a) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/49c134f0b5d0cabebda10ae8e8b0e7275b7247c1) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -52,6 +52,13 @@ Each row below is checked under the assumptions stated here. The final column li
 | P38 | [fenced and closed](proofs/Session.antt) retire the current session, clear both tables and prevent time rollback. Inactive sessions reject data. | Retain trusted rows on retirement. |
 | P39 | [stale and data_scope](proofs/Session.antt) reject all inputs from older generations, including a fence for a previous generation. A current fence still closes the session if its timestamp regresses. Successful data operations require an active, matching generation and link. | Let older generations through the scope check. |
 | P40 | [endpoint](proofs/Session.antt) requires the exact bound endpoint for a non-rejected frame receive or request. | Invert the local MAC comparison. |
+| P41 | [first_match](proofs/Indexed.antt#L27) preserves the first matching row, including duplicates and collisions. | Read the wrong inner list. |
+| P42 | [read_equal](proofs/Indexed.antt#L43) gives the reference lookup result for every key and time, including strict checks. | Invert the trusted MAC comparison. |
+| P43 | [replay](proofs/Indexed.antt#L85) preserves all actions and the final state including row order across any finite event list. | Reset the clock on a read. |
+| P44 | [admitted_replay](proofs/Indexed.antt#L127) preserves cache length ≤ capacity ≤ 4,096 and trusted length ≤ 4,096 after construction succeeds. | Reject capacity 4,096. |
+| P45 | [bank_size](proofs/Indexed.antt#L156) and [storage](proofs/Indexed.antt#L160) give one index row per original row and at most 16,384 logical rows at successful construction. | Copy one outer list twice and omit another. |
+
+The [indexed transition](src/lib.rt#L1372) refines a dispatcher using `ethernet_step` for kinds 7–9 and `step` otherwise. The induction starts with indexes derived from the canonical tables. Every prefix ends in exactly the indexes of the resulting bounded state. The row count excludes spare capacity and temporary allocations. The proofs do not establish CPU time, memory in bytes, balanced distribution or resistance to resource exhaustion.
 
 The [session contract](src/lib.rt#L1209) concerns pure transitions on explicit generations. The owner supplies a trustworthy lifetime and must retire old handles. No theorem covers Netlink delivery, socket selection, host padding, VLAN offload metadata, the Go wrapper or exclusion of a concurrent kernel change.
 
@@ -68,6 +75,10 @@ The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace p
 [Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
+
+The [indexed differential tests](simulator/indexed_test.go) compared 20,000 events with the Go oracle and checked byte-for-byte transcript equality against the original worker mode. Tests also sampled a full 4,096-row trusted list and rejected over-limit headers. Four [peer exchanges](simulator/indexed_peers_test.go) covered policy, collisions, table pressure, a MAC change and recovery at exact expiry. In a separate trial, tightening the storage bound to 16,383 left a proof obligation unsolved.
+
+A 30-second run of [FuzzIndexedWorker](https://github.com/glebvmx/rattler-arp/commit/7faadbd4bf004d93915e80f85a037de837cf8480) completed 12,825 executions without a mismatch. The [cache measurements](benchmark/scale/README.md) report observed latency, throughput and RSS under specific workloads.
 
 The [Linux session suite](simulator/session_test.go) checks 20,000 transitions on untagged Ethernet and VLANs 0, 100 and 4094, including the complete cache, session identity, time, action and worker bytes. It covers stale and future input, invalid rebinds, time regression, malformed data and generation exhaustion. A separate trial changed the stale-event theorem to include the current generation. AnTT rejected it at a current fence.
 
@@ -130,7 +141,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl` and `linux.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl` and `linux.jsonl` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

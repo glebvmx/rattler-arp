@@ -4,7 +4,9 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
-**v0.7.0 adds a [Linux adapter](DESIGN.md#linux-sessions).** A bound packet socket exchanges ARP with Linux. Link or IPv4 changes retire the session. Reusing the same interface index starts with an empty cache. Run the [two isolated Linux exchanges](simulator/README.md#linux-sessions) with a retained worker. This bounded adapter is intended for integration testing.
+**v0.8.0 adds an optional [cache index](DESIGN.md#indexed-cache).** It supports up to 4,096 cache entries and 4,096 trusted bindings. [AnTT checks](PROOFS.md#obligations) that the index preserves reference actions and state across finite traces. [Peer exchanges](simulator/README.md#indexed-cache) exercise collisions, expiry and recovery.
+
+**[Linux adapter](DESIGN.md#linux-sessions).** A bound packet socket exchanges ARP with Linux. Link or IPv4 changes retire the session. Reusing the same interface index starts with an empty cache. Run the [two isolated Linux exchanges](simulator/README.md#linux-sessions) with a retained worker. This bounded adapter is intended for integration testing.
 
 **[Dynamic ARP Inspection](DESIGN.md#dynamic-arp-inspection).** An untrusted ingress needs a live binding for the sender on that interface and VLAN. A lease expiring at 20 ms prevents a lookup at 20 ms even if the cache TTL is longer. A trusted ingress still enforces frame validity, strict policy and its frame limit.
 
@@ -46,7 +48,7 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.7.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.8.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
 - `decode_profile` and `encode_profile` handle Request and Reply with four opaque addresses. For example, lengths 2 and 3 require exactly 18 bytes.
@@ -57,8 +59,9 @@ In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.7.0")`, a
 - [`resolve(State, Slot, &Event) -> (State, Resolution)`](DESIGN.md#next-hop-resolution) accepts a new ticket or polls a slot. After a reply, call `ethernet_step` and then poll the slot. Inspect both retirement fields on every call.
 - `publish` replaces the DHCP lease snapshot for one inspector. `inspect` handles scoped lookup, static administration and Ethernet receive. Carry both returned states forward even on rejection. See [publisher responsibilities](SECURITY.md#inspection-authority).
 - `session_step` handles bind, fence, receive, request and lookup for one interface lifetime. The [Go adapter](linuxarp/port_linux.go) owns sockets and checks worker output before sending.
+- `index(State)` constructs the owned index. Use `indexed_step` for payload and frame events, `indexed_lookup` for reads and `indexed_view` to inspect the reference state.
 - `lookup(&State, Key, u64) -> Option<u64>` checks time and policy immediately. Use `inspect` for lease enforcement.
 
-The initial table uses linear scans. In the [v0.1.0 paired run](benchmark/README.md), a last-row hit at 1,024 entries took about 508 ns in Rattler and 26 ns in the Go map. Account for table size when evaluating this version.
+In the [4,096-row measurements](benchmark/scale/scale.md), median hit latency was 90 ns with the index, 942 ns with the vector and 50 ns with the Go map. The index used more memory than the vector and was slower for writes and concentrated collisions.
 
 [Apache-2.0](LICENSE) · [Attribution](NOTICE) · [Engineering handoff](HANDOFF.md)

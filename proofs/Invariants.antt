@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.arp.crate.given use find-given, filter-given, copied-given, append_bytes-given, ordered-given, lease_for-given
+from Rattle.arp.crate.given use find-given, filter-given, copied-given, append_bytes-given, ordered-given, lease_for-given, split_rows-given
 use Rattle.arp.specs as specs
 from std.List use ◌++◌
 from std.Path use ◌≡◌
@@ -36,4 +36,13 @@ ordered = record {
 abbrev pub lease_for {𝓁} : lease_for-given {𝓁, _}
 lease_for = record {
   loop-row = λ s. specs.lease_for s.row-iterator s.k ≡ specs.lease_for s.rows.now s.k;
+}
+
+abbrev pub split_rows {𝓁} : split_rows-given {𝓁, _}
+split_rows = record {
+  loop-row = λ s.
+      (s.a ++ specs.lane s.row-iterator s.upper 0 ≡ specs.lane s.rows.now s.upper 0) ×
+      (s.b ++ specs.lane s.row-iterator s.upper 1 ≡ specs.lane s.rows.now s.upper 1) ×
+      (s.c ++ specs.lane s.row-iterator s.upper 2 ≡ specs.lane s.rows.now s.upper 2) ×
+      (s.d ++ specs.lane s.row-iterator s.upper 3 ≡ specs.lane s.rows.now s.upper 3);
 }

@@ -117,6 +117,17 @@ done
 for test in SessionBoundaries SessionInputLimits SessionTranscript SessionRetirement AuxData CaptureBoundary VethNormalization LinkNotices NotificationLoss; do
     grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
 done
+for test in IndexedBoundaries IndexedLimits ScaleShapes RejectTrial; do
+    grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
+done
+for strict in false true; do
+    grep -Fq -- "--- PASS: TestIndexedDifferential/strict=$strict " "$LOG_DIR/tests.log"
+    for vid in 65535 100; do
+        grep -Fq -- "--- PASS: TestIndexedPeers/vlan=$vid/strict=$strict " "$LOG_DIR/tests.log"
+    done
+done
+sed -n 's/^.*: indexed-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/indexed.jsonl"
+test "$(wc -l < "$LOG_DIR/indexed.jsonl")" -eq 12
 # Two disposable namespaces, no named mounts, external peers or host interfaces.
 go vet -tags arpe2e ./linuxarp
 export ARP_ORIG_NS

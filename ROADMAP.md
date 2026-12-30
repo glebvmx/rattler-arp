@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.7.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.8.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -39,11 +39,14 @@ The [port inspector](DESIGN.md#dynamic-arp-inspection) consumes complete version
 
 The [bounded AF_PACKET and Netlink adapter](DESIGN.md#linux-sessions) retires each generation on link or IPv4 changes. [P37–P40](PROOFS.md#obligations) cover the pure transition. [Linux peer tests](simulator/README.md#linux-sessions) compare neighbor mappings in disposable namespaces across restart, deletion and index reuse.
 
-## v0.8.0–v1.0.0 — Scaling and HOP NOS Core
+## v0.8.0 — Indexed cache
+
+The optional [index](DESIGN.md#indexed-cache) bounds the two tables and preserves reference order. [P41–P45](PROOFS.md#obligations) establish lookup and trace equivalence and a logical row limit. The [peer tests](simulator/README.md#indexed-cache) exercise collisions and recovery. [Measurements](benchmark/scale/scale.md) compare latency, throughput and resident memory for three engines on identical workloads.
+
+## v0.9.0–v1.0.0 — HOP NOS Core and stabilization
 
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |
-| v0.8.0 | Scale the cache and bound CPU and memory use | Prove equivalence to the reference cache and compare p50/p99 latency, throughput and memory on identical workloads. |
 | v0.9.0 | Validate the HOP NOS Core adapter contract with its owner. Cover per-VRF state, interface lifetimes, next-hop resolution, control-plane updates, telemetry and restart. | Replay sanitized Core traces through a standalone adapter. Compare actions in shadow mode before permitting packet transmission. Define rollback to the existing neighbor owner. |
 | v1.0.0 | Stabilize the production Ethernet/IPv4 profile and its public API | Publish an RFC requirement matrix, supported profiles, interoperability results, resource limits and an independent verification report. Require Core integration acceptance before claiming compatibility. |
 
