@@ -47,32 +47,42 @@ func EncodeFrame(p Packet, vlan uint16) ([]byte, error) {
 	return frame, nil
 }
 
-// DecodeFrame expects a frame with the FCS already removed. Only the first
-// 28 payload bytes belong to ARP. The remaining padding is opaque.
-func DecodeFrame(data []byte, localMAC uint64, vlan uint16) (Packet, error) {
+// decodeEnvelope returns the ARP payload and whether the destination was
+// broadcast. ACD must observe claims before applying reply-specific policy.
+func decodeEnvelope(data []byte, localMAC uint64, vlan uint16) (Packet, bool, error) {
 	if len(data) < 60 || !validMAC(localMAC) || !validVLAN(vlan) {
-		return Packet{}, errFrame
+		return Packet{}, false, errFrame
 	}
 	offset := 14
 	if vlan != untagged {
 		if binary.BigEndian.Uint16(data[12:14]) != vlanType || binary.BigEndian.Uint16(data[14:16])&0xfff != vlan {
-			return Packet{}, errFrame
+			return Packet{}, false, errFrame
 		}
 		offset = 18
 	}
 	if len(data) > offset+1500 || binary.BigEndian.Uint16(data[offset-2:offset]) != arpType {
-		return Packet{}, errFrame
+		return Packet{}, false, errFrame
 	}
 	dst := readMAC(data[:6])
 	if dst != localMAC && dst != broadcastMAC {
-		return Packet{}, errFrame
+		return Packet{}, false, errFrame
 	}
 	p, err := Decode(data[offset : offset+28])
 	if err != nil || !validMAC(p.SHA) || readMAC(data[6:12]) != p.SHA {
-		return Packet{}, errFrame
+		return Packet{}, false, errFrame
+	}
+	return p, dst == broadcastMAC, nil
+}
+
+// DecodeFrame expects a frame with the FCS already removed. Only the first
+// 28 payload bytes belong to ARP. The remaining padding is opaque.
+func DecodeFrame(data []byte, localMAC uint64, vlan uint16) (Packet, error) {
+	p, broadcast, err := decodeEnvelope(data, localMAC, vlan)
+	if err != nil {
+		return Packet{}, err
 	}
 	if p.Op == arpReply {
-		if (dst == localMAC && p.THA != localMAC) || (dst == broadcastMAC && p.SPA != p.TPA) {
+		if (!broadcast && p.THA != localMAC) || (broadcast && p.SPA != p.TPA) {
 			return Packet{}, errFrame
 		}
 	}
