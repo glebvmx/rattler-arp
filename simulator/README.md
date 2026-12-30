@@ -175,6 +175,17 @@ The outer test namespace owns the worker socket. A second namespace owns Linux I
 
 For deterministic differential coverage without sockets run `go test -count=1 -run '^TestSession' ./simulator` with `ARP_WORKER` set. Fuzz `FuzzSessionWorker` against the same retained binary, `FuzzSessionStep` in the oracle and `FuzzCapture` and `FuzzNotices` in the adapter.
 
+## Indexed cache
+
+The [indexed replay](indexed_test.go) feeds the same binary trace to the worker with `--indexed` and with no arguments. It checks each event against the independent Go map and requires identical worker transcripts including row order. The indexed mode accepts the ordinary payload and Ethernet events. Run the following with `ARP_WORKER` set.
+
+```sh
+go test -count=1 -v ./simulator -run '^TestIndexed'
+go test ./simulator -run '^$' -fuzz '^FuzzIndexedWorker$' -fuzztime 30s -parallel 1
+```
+
+In the [peer exchange](indexed_peers_test.go), hosts 1, 17 and 33 share an index list. A static row and a live dynamic row fill the receiver. A second sender retries at expiry. A MAC change extends the first sender’s lease only under permissive learning. The requester consumes the actual retry reply and checks both learned and static mappings through expiry. Untagged and VLAN 100 exchanges each run with and without strict learning. The stand retains three records per case in `indexed.jsonl`.
+
 ## JSON input
 
 Use `-trace FILE` or `-trace -` for stdin. The [sample](sample.json) requests

@@ -1,4 +1,4 @@
-# v0.7.0 design
+# v0.8.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -21,6 +21,9 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | `publish` | State, inspector, time, version and complete lease table | Next state, inspector and update result |
 | `inspect` | State, inspector and event | Next state, inspector and admission result or reply |
 | `session_step` | State, session, generation and event | Next state, session and action for one Linux endpoint |
+| `index` | Bounded state | Owned indexed state or failure |
+| `indexed_lookup`, `indexed_view` | Borrowed indexed state, plus key and time for lookup | Live MAC or miss, or a read-only state view |
+| `indexed_step` | Indexed state and event | Next indexed state and one action |
 | `lookup` | State, key, time | Live MAC or miss |
 | `step` | State and event | Next state and one action |
 | `acd_step` | State, one local address detector and event | Next state, detector and action |
@@ -102,6 +105,14 @@ Time is monotonic in milliseconds. A regressing event leaves state unchanged. Ot
 ### Example acceptance trace
 
 Assume TTL 30 ms and a trusted sender on interface 1, VLAN 10. At time 100 a valid local-target request creates a binding. At 110 a different MAC claiming that IP is rejected. Lookup on VLAN 20 misses. The VLAN 10 binding still hits at 129 and misses at 130 without a Tick. This trace exercises policy, isolation and the exact deadline.
+
+## Indexed cache
+
+Use [index](src/lib.rt#L1322) for read-heavy payload and Ethernet workloads. It takes ownership of a reference state and rejects a capacity above 4,096, a cache longer than its capacity or more than 4,096 trusted bindings. The caller still validates configuration and key uniqueness. No caller supplies index contents. `indexed_view` borrows the canonical state with its original row order.
+
+Each table has 16 ordered lists. Two stable partitions select the list by `(ip / 4 % 4 + vlan % 4) % 4` then `(ip % 4 + iface % 4) % 4`, using integer division. The first exact match on all three key fields wins. `indexed_lookup` checks time, liveness and strict policy. A query through `indexed_step` also advances the clock unless time regresses. Every other event uses the existing transition, dispatching kinds 7–9 to `ethernet_step` and the rest to `step`. It rebuilds the cache index even on rejection. None of these transitions changes the trusted table. Recreate the state for a policy change. Resolver, inspection, ACD, proxy and Linux session APIs still take the reference state.
+
+A read scans at most one list per table, up to 4,096 cache rows and 4,096 trusted rows in the worst case. Index construction visits each source row twice. A non-query pays the reference transition cost plus two passes over the resulting cache. The two canonical tables and two indexes retain at most 16,384 logical rows together. This count excludes vector capacity, temporary partitions, allocations in the transition, input buffers and caller-held snapshots. Bound simultaneous instances and events outside the library. See [P41–P45](PROOFS.md#obligations) and the [measurements](benchmark/scale/scale.md).
 
 ## Next-hop resolution
 

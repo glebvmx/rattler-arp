@@ -23,7 +23,11 @@ The [resolver](DESIGN.md#next-hop-resolution) trusts the host to supply local id
 
 Strict mode allows sending a query before a binding exists. It prevents an unlisted answer from satisfying the lookup. An allowed cache update need not be a response to the specific request. An ARP reply carries no resolver ticket.
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.7.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.8.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+
+## Indexed lookup limits
+
+The [index](DESIGN.md#indexed-cache) uses public, predictable key bits. A sender can concentrate addresses in one list. Collisions preserve full-key comparison but can force a linear scan. Even a rejected receive can trigger a cache index rebuild. Limit ingress work and active states externally. Budget for temporary copies and allocator overhead in addition to the logical row bound. Rebuild from trusted configuration when changing policy. A direct lookup does not enforce inspector leases.
 
 ## Conflict detection
 
