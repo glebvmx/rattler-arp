@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.4.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.4.1 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -21,9 +21,11 @@ The [frame adapter](DESIGN.md#ethernet-ii-adapter) verifies the supplied VID, Et
 
 The [per-neighbor resolver](DESIGN.md#next-hop-resolution) coalesces misses, retains the newest packet ID, spaces retries, times out, revalidates expired bindings and reports delivery or discard. See [RFC 1122 §2.3.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2), [P15–P18](PROOFS.md#obligations) and the [loss and delayed-reply traces](simulator/README.md#resolver).
 
-## v0.4.0 — IPv4 address conflict detection
+## v0.4.0 milestone — IPv4 address conflict detection
 
-The [RFC 5227 profile](DESIGN.md#address-conflict-detection) adds explicit jitter, probing, announcements, ongoing detection, defense and relinquishment. [P19–P23](PROOFS.md#obligations) cover activation and conflict handling. [Peer traces](simulator/README.md#ipv4-address-conflict-detection) include simultaneous probes, defense intervals and link changes. Strict mode suppresses replies to zero-sender probes.
+The source release for this milestone is v0.4.1. Review of the unpublished v0.4.0 candidate found a timing gap between first probes after a link reset. The fix retains the actual first-probe time across candidates.
+
+The [RFC 5227 profile](DESIGN.md#address-conflict-detection) adds explicit jitter, probing, announcements, ongoing detection, defense and relinquishment. [P19–P24](PROOFS.md#obligations) cover activation and conflict handling. [Peer traces](simulator/README.md#ipv4-address-conflict-detection) include simultaneous probes, defense intervals and link changes. Strict mode suppresses replies to zero-sender probes.
 
 ## v0.5.0 — General ARP profiles and Proxy ARP
 

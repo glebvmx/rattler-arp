@@ -93,7 +93,7 @@ for strict in true false; do
     grep -Fq -- "--- PASS: TestACDDifferential/strict=$strict " "$LOG_DIR/tests.log"
 done
 sed -n 's/^.*: acd-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/acd.jsonl"
-test "$(wc -l < "$LOG_DIR/acd.jsonl")" -ge 20
+test "$(wc -l < "$LOG_DIR/acd.jsonl")" -ge 21
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do

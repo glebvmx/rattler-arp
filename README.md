@@ -4,7 +4,7 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
-**v0.4.0 adds IPv4 address conflict detection.** A candidate stays tentative through three probes and the subsequent two-second wait. The first announcement permits use. The detector can defend an active address and relinquish it on repeated conflict. The host supplies frames, timestamps and random delays. See the [RFC 5227 profile and strict policy limits](DESIGN.md#address-conflict-detection).
+**v0.4.1 adds IPv4 address conflict detection.** A candidate stays tentative through three probes and the subsequent two-second wait. The first announcement permits use. The detector can defend an active address and relinquish it on repeated conflict. The host supplies frames, timestamps and random delays. See the [RFC 5227 profile and strict policy limits](DESIGN.md#address-conflict-detection).
 
 ## Follow one binding
 
@@ -40,7 +40,7 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.4.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "0.4.1")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
 - `step(State, &Event) -> (State, Action)` consumes the previous state. Only the host performs I/O.

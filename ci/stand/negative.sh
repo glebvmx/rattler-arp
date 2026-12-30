@@ -45,5 +45,6 @@ negative_controls() (
     reject P21 acd_observe 's/if !usable(q) { return acd_conflict(q, t); }/if !usable(q) { return (q, signal(8)); }/'
     reject P22 acd_conflict 's/q.defense_at, 10000/q.defense_at, 9999/'
     reject P23 acd_start 's/q.rate_at, 60000/q.rate_at, 59999/'
+    reject P24 acd_timer 's/if q.phase == 1 { q.rate_at = t; }/if q.phase == 2 { q.rate_at = t; }/'
 )
 negative_controls

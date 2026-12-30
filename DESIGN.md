@@ -1,4 +1,4 @@
-# v0.4.0 design
+# v0.4.1 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -128,7 +128,7 @@ Only phases 5 and 6 are usable. Transmit the first announcement before enabling 
 
 During phases 1–4 a claim with SPA equal to the candidate or a foreign broadcast probe for it causes action 4 and a return to idle (phase 0). Ignore reflected probes from the configured MAC. Once usable, a claim from a different MAC triggers a defensive announcement (9). A second claim less than 10,000 ms later causes loss (4). Exactly 10,000 ms permits defense again. This implements the choice in §2.4(b). On loss stop using the address and notify the configuring agent. Defense does not move the regular announcement timer.
 
-The conflict count saturates at ten. From the tenth conflict, delay Begin until 60,000 ms after the last conflict or accepted Begin, whichever was later. Retain the detector across candidate changes. A new link generation needs host coordination for identity and rate limits.
+The conflict count saturates at ten. From the tenth conflict, delay Begin until 60,000 ms after the most recent conflict, accepted Begin or first probe transmission. Recording the actual first probe prevents a shorter interval when the next candidate has less jitter or the previous poll ran late. Retain the detector across candidate changes. A new link generation needs host coordination for identity and rate limits.
 
 Observation accepts structurally valid local or broadcast frames with the matching VLAN and source MAC, even if the ARP reply target would fail ordinary admission. It can report a conflict under either policy. Only ordinary nonzero traffic in phases 5 and 6 can reach the existing Ethernet learning path. The internal dispatch code 8 stays inside the core. A probe with SPA zero never updates the cache. An active address answers a foreign probe with a unicast reply to the probing MAC and TPA zero in permissive mode. Strict mode rejects such probes since no zero-sender binding is authorized. This is a deliberate restriction relative to §2.5. The ordinary cache path still requires room and a nonzero dynamic TTL when learning a new sender.
 

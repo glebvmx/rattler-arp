@@ -4,7 +4,7 @@
 
 ## Current baseline
 
-The v0.4.0 source tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v0.4.1 source tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
 
 Start with the [Ethernet sample trace](simulator/sample-ethernet.json). Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
 
