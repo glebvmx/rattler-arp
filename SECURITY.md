@@ -23,7 +23,7 @@ The [resolver](DESIGN.md#next-hop-resolution) trusts the host to supply local id
 
 Strict mode allows sending a query before a binding exists. It prevents an unlisted answer from satisfying the lookup. An allowed cache update need not be a response to the specific request. An ARP reply carries no resolver ticket.
 
-A policy reload must prevent old bindings from being reused under a new trust configuration. For the v0.8.0 API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
+A policy reload must prevent old bindings from being reused under a new trust configuration. For the base API, construct a fresh state from validated settings and reapply authorized static entries before resuming traffic.
 
 ## Indexed lookup limits
 
@@ -58,6 +58,12 @@ Use only disposable isolated network namespaces with a dedicated virtual Etherne
 [Netlink can lose events](https://man7.org/linux/man-pages/man7/netlink.7.html). The port drains notifications before processing and again after replay. A matching link or IPv4 notification, ambiguous sender, queue overrun, truncation or drain limit retires the port. Packet capture truncation discards that frame. Unreliable ancillary data retires the port. Socket closure precedes the final worker fence. If the replay budget is exhausted or the worker fails, obtain fresh configuration before reopening.
 
 Serialize reconfiguration and transmission. Polling cannot make the final check atomic with a kernel change or recover a lost notification that the kernel did not report. A new Go handle has no persistent generation counter. Its owner must allocate a fresh generation, reject stale external work and prevent concurrent owners, including after restart. Never wrap a generation. Never bind to a physical or production interface for these tests.
+
+## Offline shadow replay
+
+Only a trusted producer may declare port identities, configuration changes, static operations, timestamps, tickets and reference decisions. Protect the generation and revision assigned at capture. A frame carries neither. A copied packet presented with current metadata may still pass the current policy. Cross-port fencing and one authorized control writer remain host responsibilities.
+
+The [replay command](CORE.md) starts the selected local worker. Pin its executable and run without network privileges. The adapter exposes proposed frames, MACs, addresses and policy rows in its report. Use authorized anonymized inputs, avoid public logs and limit access to output. A `sanitized` label does not verify anonymization or origin. A match cannot grant transmission rights. The existing neighbor owner retains all buffers and forwarding authority.
 
 ## Reporting a concern
 

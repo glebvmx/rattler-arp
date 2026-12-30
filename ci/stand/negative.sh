@@ -67,5 +67,12 @@ negative_controls() (
     reject P43 indexed_step '/^pub fn indexed_step(/,/^}/s/q.state.now = e.now;/q.state.now = 0;/'
     reject P44 index '/^pub fn index(/,/^}/s/s.capacity > 4096/s.capacity >= 4096/'
     reject P45 bank '/^fn bank(/,/^}/s/parts.a, false/parts.b, false/'
+    reject P46 core_scope '/^fn core_scope(/,/^}/s/q.vrf == x.vrf/q.vrf != x.vrf/'
+    reject P47 core_current '/^fn core_current(/,/^}/s/x.revision == q.revision/x.revision <= q.revision/'
+    reject P48 core_newer '/^fn core_newer(/,/^}/s/x.revision > q.revision/x.revision >= q.revision/'
+    reject P49 core_step '/^pub fn core_step(/,/^}/s/q.active = false;/q.active = true;/'
+    reject P50 core_cancel '/^pub fn core_cancel(/,/^}/s/slot.pending = false;/slot.sent = false; slot.pending = false;/'
+    reject P51 core_target '/^fn core_target(/,/^}/s/== q.local.ip/!= q.local.ip/'
+    reject P52 core_data '/^fn core_data(/,/^}/s/e.mac == q.mac/e.mac != q.mac/'
 )
 negative_controls

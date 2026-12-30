@@ -186,6 +186,20 @@ go test ./simulator -run '^$' -fuzz '^FuzzIndexedWorker$' -fuzztime 30s -paralle
 
 In the [peer exchange](indexed_peers_test.go), hosts 1, 17 and 33 share an index list. A static row and a live dynamic row fill the receiver. A second sender retries at expiry. A MAC change extends the first sender’s lease only under permissive learning. The requester consumes the actual retry reply and checks both learned and static mappings through expiry. Untagged and VLAN 100 exchanges each run with and without strict learning. The stand retains three records per case in `indexed.jsonl`.
 
+## Core shadow replay
+
+Use the [version 1 comparison format](../CORE.md) with the retained worker. Run from the repository root.
+
+```sh
+go run ./cmd/arp-shadow < simulator/sample-core.json
+go test -count=1 -v ./simulator -run '^TestCore'
+go test ./simulator -run '^$' -fuzz '^FuzzCoreWorker$' -fuzztime 30s -parallel 1
+```
+
+[RunCore](core.go) checks `--core` output against the independent Go model. The [peer suite](core_peers_test.go) runs strict and permissive exchanges on untagged links and VLAN 100, with simultaneous mappings in another VRF, on a second interface and on VLAN 0. It drops requests, delivers the actual retry, fills the cache, replaces policy, cancels two tickets, fences and rebinds the port. It compares a stale delivery with a replay of the same bytes under the current stamp. The fifth scenario moves an endpoint between VRFs on VLAN 4094 with a reply in flight.
+
+The stand retains 23 records in `core.jsonl`. Each record includes the input prefix and worker snapshots verified against Go. These records contain synthetic test expectations. The [CLI](../cmd/arp-shadow/main.go) separately requires reference decisions in the capture. The stand retains its sample output in `shadow.json`.
+
 ## JSON input
 
 Use `-trace FILE` or `-trace -` for stdin. The [sample](sample.json) requests

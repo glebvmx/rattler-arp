@@ -4,7 +4,9 @@
 
 Детерминированная библиотека Ethernet/IPv4 ARP. [Ядро Rattler](src/lib.rt) обрабатывает 28 байт ARP, ведёт кеш по интерфейсам и VLAN, ищет соседей и формирует пакеты. Контракты проверяет [AnTT](PROOFS.md). Независимая модель на Go сверяет поведение исполняемого файла на последовательностях событий.
 
-**В v0.8.0 добавлен [индекс кеша](DESIGN.md#indexed-cache).** Каждая из двух таблиц, кеш и доверенные привязки, вмещает до 4 096 записей. [AnTT проверяет](PROOFS.md#obligations) совпадение действий и состояния с исходной реализацией на любой конечной последовательности событий. [Сквозные тесты](simulator/README.md#indexed-cache) охватывают коллизии, истечение TTL и восстановление.
+**В кандидат v0.9.0 входит [автономный адаптер для HOP NOS Core](CORE.md).** Он воспроизводит события по VRF и поколениям интерфейса, сверяет предлагаемые действия и завершение билетов с эталоном. Отправки кадров и записи в таблицу соседей нет. [Сквозные тесты](simulator/README.md#core-shadow-replay) проверяют перенос между VRF и перезапуск на синтетических данных. Приёмка со стороны Core ещё предстоит.
+
+**[Индекс кеша](DESIGN.md#indexed-cache).** Каждая из двух таблиц, кеш и доверенные привязки, вмещает до 4 096 записей. [AnTT проверяет](PROOFS.md#obligations) совпадение действий и состояния с исходной реализацией на любой конечной последовательности событий. [Сквозные тесты](simulator/README.md#indexed-cache) охватывают коллизии, истечение TTL и восстановление.
 
 **[Адаптер Linux](DESIGN.md#linux-sessions).** Он обменивается ARP-кадрами через AF_PACKET и отслеживает интерфейс через Netlink. При изменении интерфейса или адреса IPv4 сеанс закрывается. При повторном использовании индекса новый сеанс начинает с пустым кешем. Для [двух изолированных сценариев](simulator/README.md#linux-sessions) нужен проверенный worker. Адаптер рассчитан на короткие интеграционные тесты.
 
@@ -38,7 +40,8 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 export ARP_WORKER="$PWD/bazel-bin/wire/worker"
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
-go test -count=1 -run '^Test(Ethernet|Resolver|ACD|Profile|Proxy|Inspection)' -v ./simulator
+go run ./cmd/arp-shadow < simulator/sample-core.json
+go test -count=1 -run '^Test(Ethernet|Resolver|ACD|Profile|Proxy|Inspection|Core)' -v ./simulator
 go run ./cmd/arp-sim -seed 826 -steps 100000
 ```
 
@@ -46,7 +49,7 @@ go run ./cmd/arp-sim -seed 826 -steps 100000
 
 ## API
 
-Подключите модуль Bazel `rattler_arp` версии `0.8.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
+Подключите модуль Bazel `rattler_arp` версии `0.9.0` через `local_path_override` на каталог исходников. Отдельно укажите закреплённый модуль `rattle`. Цель библиотеки — `@rattler_arp//:arp`, имя crate — `arp`.
 
 - `decode` и `encode` работают с 28 байтами по [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html). Допустимость обучения проверяется отдельно.
 - `decode_profile` и `encode_profile` обрабатывают запрос и ответ с четырьмя адресами в виде массивов байтов. При длинах адресов 2 и 3 пакет занимает ровно 18 байт.
@@ -56,6 +59,7 @@ go run ./cmd/arp-sim -seed 826 -steps 100000
 - [`acd_step(State, Acd, &Event)`](DESIGN.md#address-conflict-detection) возвращает новое состояние кеша, состояние проверки адреса и действие. Передавайте входящий кадр один раз через этот переход. Перед использованием адреса проверьте `usable` и успешную отправку первого объявления.
 - [`resolve(State, Slot, &Event) -> (State, Resolution)`](DESIGN.md#next-hop-resolution) принимает растущий ID пакета. Ноль означает проверку состояния. После приёма ответа через `ethernet_step` вызовите `resolve` с ID 0. Проверяйте оба поля результата. `replaced` указывает на вытесненный пакет, `completed` — на пакет для отправки или удаления по тайм-ауту.
 - `publish` заменяет таблицу аренд DHCP для одного инспектора. `inspect` обрабатывает поиск, управление статическими записями и приём кадров. Сохраняйте оба возвращённых состояния и при отказе. См. [требования к источнику привязок](SECURITY.md#inspection-authority).
+- `core_step` проверяет порт, поколение и ревизию. При сигнале `drain` примените `core_cancel` к каждому слоту. См. [контракт адаптера](CORE.md).
 - `session_step` обрабатывает открытие и закрытие сеанса, приём кадра, запрос и поиск. [Адаптер Go](linuxarp/port_linux.go) управляет сокетами и сверяет вывод worker перед отправкой.
 - `index(State)` создаёт индекс. Передавайте события ARP и Ethernet в `indexed_step`. Для поиска используйте `indexed_lookup`, для чтения состояния в исходном порядке — `indexed_view`.
 - `lookup(&State, Key, u64) -> Option<u64>` проверяет время и политику при обращении. Для проверки аренды используйте `inspect`.

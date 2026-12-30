@@ -128,6 +128,18 @@ for strict in false true; do
 done
 sed -n 's/^.*: indexed-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/indexed.jsonl"
 test "$(wc -l < "$LOG_DIR/indexed.jsonl")" -eq 12
+for test in CoreScope CoreRecovery CoreRetirement CoreInputLimits CoreTranscript CoreBoundaries CaptureValidation ShadowReplay; do
+    grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
+done
+for vid in 65535 0 100 4094 1; do
+    grep -Fq -- "--- PASS: TestCoreDifferential/vlan=$vid " "$LOG_DIR/tests.log"
+done
+for scenario in vlan={65535,100}/strict={true,false} move; do
+    grep -Fq -- "--- PASS: TestCorePeers/$scenario " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: core-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/core.jsonl"
+test "$(wc -l < "$LOG_DIR/core.jsonl")" -eq 23
+go run ./cmd/arp-shadow <simulator/sample-core.json >"$LOG_DIR/shadow.json"
 # Two disposable namespaces, no named mounts, external peers or host interfaces.
 go vet -tags arpe2e ./linuxarp
 export ARP_ORIG_NS

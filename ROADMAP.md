@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
-The v0.8.0 implementation and [verification record](PROOFS.md) are in this tree. Later milestones are proposals without delivery dates. Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
+The v0.9.0 candidate adds offline comparison to the v0.8.0 baseline. See the [verification record](PROOFS.md) and [open acceptance criteria](CORE.md#evidence-and-rollback). Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
 
@@ -44,6 +44,8 @@ The [bounded AF_PACKET and Netlink adapter](DESIGN.md#linux-sessions) retires ea
 The optional [index](DESIGN.md#indexed-cache) bounds the two tables and preserves reference order. [P41–P45](PROOFS.md#obligations) establish lookup and trace equivalence and a logical row limit. The [peer tests](simulator/README.md#indexed-cache) exercise collisions and recovery. [Measurements](benchmark/scale/scale.md) compare latency, throughput and resident memory for three engines on identical workloads.
 
 ## v0.9.0–v1.0.0 — HOP NOS Core and stabilization
+
+The standalone [shadow adapter](CORE.md) and [synthetic E2E](simulator/README.md#core-shadow-replay) exercise the candidate contract locally. Owner agreement and replay of authorized, sanitized Core decisions are still outstanding for v0.9.0. No integration or transmission authority is implied.
 
 | Target | Behavior | Exit evidence |
 | --- | --- | --- |

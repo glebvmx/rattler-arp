@@ -1,4 +1,4 @@
-# v0.8.0 design
+# v0.9.0 candidate design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
@@ -20,6 +20,7 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 | `proxy_step` | State, VRF, one permission and Ethernet event | Next state and a reply or rejection |
 | `publish` | State, inspector, time, version and complete lease table | Next state, inspector and update result |
 | `inspect` | State, inspector and event | Next state, inspector and admission result or reply |
+| `core_step`, `core_cancel` | Port state, selected slot, stamped event and policy, or one slot for cancellation | Proposed result and drain flag, or cleared slot and cancelled ID |
 | `session_step` | State, session, generation and event | Next state, session and action for one Linux endpoint |
 | `index` | Bounded state | Owned indexed state or failure |
 | `indexed_lookup`, `indexed_view` | Borrowed indexed state, plus key and time for lookup | Live MAC or miss, or a read-only state view |
@@ -214,7 +215,9 @@ Each Go port starts from empty state with TTL 30,000 ms, capacity 64, strict mod
 
 ## HOP NOS Core boundary
 
-This is a proposed integration contract. No Core API or deployment has been verified.
+The [standalone adapter](CORE.md) implements a proposed version 1 replay format. The [worker](wire/src/main.rt) keeps separate cache, policy and resolver slots for each VRF, interface and VLAN tuple. [core_step](src/lib.rt#L1507) checks captured scope and lifetime before delegating to the existing payload, Ethernet or resolution transitions. When a control invalidates state, the worker applies [core_cancel](src/lib.rt#L1444) to every slot. A [separate Go model](oracle/core.go) verifies the complete report. An external reference checks actions and retirements independently.
+
+Only the synthetic capture path has been exercised. No Core API or deployment has been verified. The following requirements apply to a future consumer.
 
 - **Ownership.** Core should supply a stable routing-instance identity, interface generation, ingress VLAN and local IPv4/MAC configuration. Keep a separate state per VRF. Reset scoped state before reusing an interface ID or moving it between VRFs.
 - **Ordering.** Give each state a single writer. Serialize network events, control-plane configuration and timers. Treat interface deletion, trust changes and local address changes as control-plane events. Never derive administrative privileges from packet contents.
