@@ -106,6 +106,31 @@ contains the remote key and input trace. Its `Actual` array contains the
 worker's clock, slot, action, replaced and completed tickets and cache rows
 after each event, checked against the Go oracle.
 
+## IPv4 address conflict detection
+
+Set `ARP_WORKER` to the compiled worker, then run the ACD checks.
+
+```sh
+go test ./simulator -count=1 -run '^TestACD' -v
+go test ./simulator -run '^$' -fuzz '^FuzzACDWorker$' -fuzztime 30s -parallel 1
+```
+
+In `--acd` mode the local key and MAC follow the trusted bindings. Every
+event uses the same interface, VLAN and MAC. Begin (11) selects a candidate
+IPv4 address. Begin and Poll (12) take two big-endian bytes of jitter from
+0 through 1000 ms. Each due poll advances one phase. The first announcement
+makes the address usable. Receive (7) takes an Ethernet frame. Link reset
+(14) takes empty data and preserves the cache and conflict rate limit.
+
+`TestACDPeers` passes actual worker probes, replies and announcements between
+peers. It checks simultaneous probes, VID correction, link changes, strict
+admission, zero-address handling, jitter and the exact defense and rate-limit
+boundaries. Each `acd-evidence` JSON line contains the initial detector,
+input trace and the worker's detector state, clock, action and cache after
+each event. `TestACDDifferential` compares 12,000 seeded events against
+`oracle.ACDStep` under both policies, including malformed input and times
+near the uint64 limit.
+
 ## JSON input
 
 Use `-trace FILE` or `-trace -` for stdin. The [sample](sample.json) requests

@@ -674,3 +674,172 @@ pub fn resolve(mut s: State, q: Slot, e: &Event) -> (State, Resolution)
     let r = schedule(&s, q, e);
     (s, r)
 }
+
+/// One address conflict detector per link. The host supplies time and jitter.
+#[derive(Clone, Copy)]
+pub struct Acd {
+    pub key: Key,
+    pub mac: u64,
+    pub phase: u8,
+    pub at: u64,
+    pub wait: u16,
+    pub conflicts: u8,
+    pub rate_at: u64,
+    pub defended: bool,
+    pub defense_at: u64,
+}
+
+impl Model for Acd {
+    ghost Value = { specs.Acd };
+    ghost Acd = {
+        λ key mac phase at wait conflicts rate_at defended defense_at. record {
+            key = key; mac = mac; phase = phase; at = at; wait = wait;
+            conflicts = conflicts; rate_at = rate_at; defended = defended; defense_at = defense_at;
+        }
+    };
+}
+
+pub fn usable(q: Acd) -> bool
+    ensures { result ≡ specs.usable q }
+{
+    q.phase == 5 || q.phase == 6
+}
+
+fn elapsed(now: u64, since: u64, interval: u64) -> bool
+    ensures { result ≡ specs.elapsed now since interval }
+{
+    since <= now && now - since >= interval
+}
+
+fn acd_reset(mut q: Acd, t: u64) -> Acd
+    ensures { result ≡ specs.acd_reset q t }
+{
+    q.phase = 0;
+    q.at = t;
+    q.wait = 0;
+    q.defended = false;
+    q.defense_at = 0;
+    q
+}
+
+fn acd_request(q: Acd, kind: u8) -> Action
+    ensures { result ≡ specs.acd_request q kind }
+{
+    let spa = if kind == 5 { 0 } else { q.key.ip };
+    tx(kind, Packet { op: 1, sha: q.mac, spa, tha: 0, tpa: q.key.ip })
+}
+
+/// One transition even if the caller missed several timer deadlines.
+fn acd_timer(mut q: Acd, t: u64, jitter: u16) -> (Acd, Action)
+    requires { jitter ≤ 1000 }
+    ensures { result ≡ specs.acd_timer q t jitter }
+{
+    if q.phase == 0 || q.phase > 6 { return (q, signal(3)); }
+    if q.phase == 6 || !elapsed(t, q.at, q.wait as u64) { return (q, signal(0)); }
+    // The first transmission can be delayed well past Begin. Preserve this
+    // time across a reset so a new candidate cannot bypass the rate limit.
+    if q.phase == 1 { q.rate_at = t; }
+    q.at = t;
+    q.phase += 1;
+    if q.phase <= 4 {
+        q.wait = if q.phase == 4 { 2000 } else { 1000 + jitter };
+        return (q, acd_request(q, 5));
+    }
+    q.wait = if q.phase == 5 { 2000 } else { 0 };
+    (q, acd_request(q, 7))
+}
+
+fn acd_conflict(mut q: Acd, t: u64) -> (Acd, Action)
+    ensures { result ≡ specs.acd_conflict q t }
+{
+    if q.conflicts < 10 { q.conflicts += 1; }
+    q.rate_at = t;
+    if usable(q) && (!q.defended || elapsed(t, q.defense_at, 10000)) {
+        q.defended = true;
+        q.defense_at = t;
+        return (q, acd_request(q, 9));
+    }
+    (acd_reset(q, t), signal(4))
+}
+
+/// An observed claim does not need to target this host. Action 8 is an
+/// internal handoff to the normal, stricter receive path for cache updates.
+fn acd_observe(q: Acd, t: u64, strict: bool, p: Packet, broadcast: bool) -> (Acd, Action)
+    ensures { result ≡ specs.acd_observe q t strict p broadcast }
+{
+    if p.spa == 0 {
+        if p.op != 1 || !broadcast || p.tpa != q.key.ip { return (q, signal(3)); }
+        if p.sha == q.mac { return (q, signal(0)); }
+        if !usable(q) { return acd_conflict(q, t); }
+        if strict { return (q, signal(3)); }
+        return (q, tx(6, Packet { op: 2, sha: q.mac, spa: q.key.ip, tha: p.sha, tpa: 0 }));
+    }
+    if p.spa == q.key.ip && (!usable(q) || p.sha != q.mac) { return acd_conflict(q, t); }
+    if usable(q) { return (q, signal(8)); }
+    (q, signal(0))
+}
+
+fn acd_frame(q: Acd, t: u64, strict: bool, b: &[u8]) -> (Acd, Action)
+    ensures { result ≡ specs.acd_frame q t strict b.now }
+{
+    if q.phase == 0 || q.phase > 6 || b.len() < 60 || !encapsulation(b, q.key.vlan) {
+        return (q, signal(3));
+    }
+    let dst = read_mac(b, 0);
+    let broadcast = dst == 281474976710655;
+    if dst != q.mac && !broadcast { return (q, signal(3)); }
+    let body = if q.key.vlan == 65535 { &b[14..42] } else { &b[18..46] };
+    match decode(body) {
+        None => (q, signal(3)),
+        Some(p) => {
+            if read_mac(b, 6) != p.sha || !valid_mac(p.sha) { return (q, signal(3)); }
+            acd_observe(q, t, strict, p, broadcast)
+        }
+    }
+}
+
+fn acd_start(mut q: Acd, e: &Event, jitter: u16) -> (Acd, Action)
+    ensures { result ≡ specs.acd_start q e.now jitter }
+{
+    if q.phase != 0 || (q.conflicts >= 10 && !elapsed(e.now, q.rate_at, 60000)) {
+        return (q, signal(3));
+    }
+    q = acd_reset(q, e.now);
+    q.key = e.key;
+    q.phase = 1;
+    q.rate_at = e.now;
+    q.wait = jitter;
+    (q, signal(0))
+}
+
+fn acd_input(q: Acd, e: &Event, strict: bool) -> (Acd, Action)
+    ensures { result ≡ specs.acd_input q e.now strict }
+{
+    if !valid_key(e.key) || !valid_mac(e.mac) || q.mac != e.mac ||
+            !same_link(q.key, e.key) || (e.kind != 11 && q.key.ip != e.key.ip) {
+        return (q, signal(3));
+    }
+    if e.kind == 14 && e.payload.len() == 0 { return (acd_reset(q, e.now), signal(0)); }
+    if e.kind == 7 { return acd_frame(q, e.now, strict, &e.payload); }
+    if e.payload.len() != 2 { return (q, signal(3)); }
+    let jitter = u16::from_be_bytes([e.payload[0], e.payload[1]]);
+    if jitter > 1000 { return (q, signal(3)); }
+    if e.kind == 11 { return acd_start(q, e, jitter); }
+    if e.kind == 12 { return acd_timer(q, e.now, jitter); }
+    (q, signal(3))
+}
+
+/// Process a link event atomically. Only ordinary traffic on a usable address
+/// may enter the existing Ethernet receive and learning path.
+pub fn acd_step(mut s: State, q: Acd, e: &Event) -> (State, (Acd, Action))
+    ensures { result ≡ specs.acd_step s q e.now }
+{
+    if e.now < s.now { return (s, (q, signal(3))); }
+    let (next, a) = acd_input(q, e, s.strict);
+    if a.kind == 8 {
+        let (learned, action) = ethernet_step(s, e);
+        return (learned, (next, action));
+    }
+    s.now = e.now;
+    (s, (next, a))
+}

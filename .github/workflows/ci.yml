@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ inputs.package && format('Package v0.3.0 draft {0}', inputs.draft_id) || format('CI {0} {1}', github.event_name, github.ref_name) }}
+run-name: ${{ inputs.package && format('Package v0.4.1 draft {0}', inputs.draft_id) || format('CI {0} {1}', github.event_name, github.ref_name) }}
 
 on:
   push:
@@ -13,11 +13,11 @@ on:
         type: boolean
         default: false
       draft_id:
-        description: Numeric ID of the empty v0.3.0 draft (required for packaging)
+        description: Numeric ID of the empty v0.4.1 draft (required for packaging)
         type: string
         default: ''
       package:
-        description: Create the reserved v0.3.0 source archive once
+        description: Create the reserved v0.4.1 source archive once
         type: boolean
         default: false
 
@@ -27,7 +27,7 @@ permissions:
 env:
   CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   GOTOOLCHAIN: local
-  READER_SHA256: 5a18adb969c3a32717313ffb96d4359e67983351d9edd9f2c1b1a34d73fbdcf2
+  READER_SHA256: 508c41c04d776cbd8637810f3f33c931d7cd01bc0d29c2f2e570db10ab0c3f99
 
 jobs:
   checks:
@@ -115,7 +115,7 @@ jobs:
       contents: write
       actions: read
     concurrency:
-      group: rattler-arp-v0.3.0
+      group: rattler-arp-v0.4.1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -143,8 +143,8 @@ jobs:
         run: go run ./ci/package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: rattler-arp-v0.3.0
-          path: rattler-arp-0.3.0.tar.gz
+          name: rattler-arp-v0.4.1
+          path: rattler-arp-0.4.1.tar.gz
           if-no-files-found: error
           compression-level: 0
           overwrite: false

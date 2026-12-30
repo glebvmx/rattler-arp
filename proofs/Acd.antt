@@ -1,0 +1,219 @@
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ, ◌&&◌, ◌||◌, ◌∷◌, ◌+◌, ◌-◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌<◌
+from Rattle.arp.specs use Acd, State, Event, Action, Packet, acd_step, acd_input, acd_packet, acd_rx, mac, acd_frame, acd_observe, acd_start, acd_timer, acd_reset, acd_request, acd_conflict, usable, elapsed, scoped, jitter, signal, same, ethernet_step
+from std.Path use ap, sym, ◌∙◌
+
+-- Credit three probe transmissions and then the first announcement.
+abbrev pub level : Acd → ℕ
+level q = cond (usable q) 4 (q.phase - 1)
+
+abbrev pub result : State → Acd → Event → Acd × Action
+result s q e = (acd_step s q e).1
+
+abbrev pub credit : ℕ → Event → Acd × Action → ℕ
+credit n e r = cond (eqb r.0.phase 0) 0
+    (cond (eqb e.kind 12 && ((ltb n 3 && eqb r.1.kind 5) || (eqb n 3 && eqb r.1.kind 7)))
+        (n + 1) n)
+
+abbrev pub scheduled : Acd → Bool
+scheduled q = leb q.phase 6 &&
+    (not (eqb q.phase 1) || leb q.wait 1000) &&
+    (not (eqb q.phase 2 || eqb q.phase 3) || (leb 1000 q.wait && leb q.wait 2000)) &&
+    (not (eqb q.phase 4 || eqb q.phase 5) || eqb q.wait 2000)
+
+-- A checker for a single step. Advancing can only be a timed transmission.
+pub record Law (q : Acd) (e : Event) (r : Acd × Action) : Type 0 where
+    pub deadlines : scheduled r.0 ≡ true
+    pub account : level r.0 ≡ credit (level q) e r
+    pub advance : level q < level r.0 →
+        (e.kind ≡ 12) × (elapsed e.now q.at q.wait ≡ true) × (r.0.at ≡ e.now) ×
+        (r.1 ≡ acd_request q (cond (ltb q.phase 4) 5 7))
+    pub origin : q.phase ≢ r.0.phase → r.0.at ≡ e.now
+    pub stable : q.phase ≡ r.0.phase → 0 < q.phase → (r.0.at ≡ q.at) × (r.0.wait ≡ q.wait)
+    pub identity : 0 < q.phase → 0 < r.0.phase → r.0.key ≡ q.key
+    pub start : usable q ≡ false → usable r.0 ≡ true →
+        (q.phase ≡ 4) × (e.kind ≡ 12) × (elapsed e.now q.at 2000 ≡ true) ×
+        (r.1 ≡ acd_request q 7)
+
+-- Handle an arbitrary result of the ordinary Ethernet path.
+abbrev pub dispatch : Acd × Action → Action → Acd × Action
+dispatch r a = cond (eqb r.1.kind 8) (r.0, a) r
+
+pub timer : (q : Acd) (e : Event) (j : ℕ) (a : Action) → scheduled q ≡ true →
+    e.kind ≡ 12 → j ≤ 1000 → Law q e (dispatch (acd_timer q e.now j) a)
+timer q e j a good poll delay = record {
+    deadlines = grind_qf; account = grind_qf;
+    advance = λ moved. (poll, grind_qf, grind_qf, grind_qf);
+    origin = λ changed. grind_qf;
+    stable = λ unchanged positive. (grind_qf, grind_qf);
+    identity = λ old new. grind_qf;
+    start = λ old new. (grind_qf, poll, grind_qf, grind_qf);
+}
+
+pub quiet : (q : Acd) (e : Event) (n : ℕ) → scheduled q ≡ true → n ≤ 3 →
+    Law q e (q, signal n)
+quiet q e n good small = record {
+    deadlines = good; account = grind_qf;
+    advance = λ moved. absurd grind_qf;
+    origin = λ changed. grind_qf;
+    stable = λ unchanged positive. (grind_qf, grind_qf);
+    identity = λ old new. refl;
+    start = λ old new. absurd grind_qf;
+}
+
+pub frame : (q : Acd) (e : Event) (strict bc : Bool) (p : Option Packet) (a : Action) →
+    scheduled q ≡ true → e.kind ≡ 7 → Law q e (dispatch (acd_rx q e.now strict bc p) a)
+frame q e strict bc None a good rx = quiet q e 3 good grind_qf
+frame q e strict bc (Some p) a good rx = record {
+    deadlines = grind_qf; account = grind_qf;
+    advance = λ moved. absurd grind_qf;
+    origin = λ changed. grind_qf;
+    stable = λ unchanged positive. (grind_qf, grind_qf);
+    identity = λ old new. grind_qf;
+    start = λ old new. absurd grind_qf;
+}
+
+pub begin : (q : Acd) (e : Event) (j : ℕ) (a : Action) → scheduled q ≡ true →
+    e.kind ≡ 11 → j ≤ 1000 → Law q e (dispatch (acd_start q e j) a)
+begin q e j a good init delay = record {
+    deadlines = grind_qf; account = grind_qf;
+    advance = λ moved. absurd grind_qf;
+    origin = λ changed. grind_qf;
+    stable = λ unchanged positive. (grind_qf, grind_qf);
+    identity = λ old new. grind_qf;
+    start = λ old new. absurd grind_qf;
+}
+
+pub reset : (q : Acd) (e : Event) → Law q e (acd_reset q e.now, signal 0)
+reset q e = record {
+    deadlines = refl; account = grind_qf;
+    advance = λ moved. absurd grind_qf;
+    origin = λ changed. grind_qf;
+    stable = λ unchanged positive. (grind_qf, grind_qf);
+    identity = λ old new. refl;
+    start = λ old new. absurd grind_qf;
+}
+
+pub branch : (q : Acd) (e : Event) (a : Action) (c : Bool) {x y : Acd × Action} →
+    (c ≡ true → Law q e (dispatch x a)) → (c ≡ false → Law q e (dispatch y a)) →
+    Law q e (dispatch (cond c x y) a)
+branch q e a true l r = l refl
+branch q e a false l r = r refl
+
+pub input_law : (q : Acd) (e : Event) (strict : Bool) (a : Action) → scheduled q ≡ true →
+    Law q e (dispatch (acd_input q e strict) a)
+input_law q e strict a good =
+    let reject = quiet q e 3 good grind_qf in
+    branch q e a (not (scoped q e)) (λ _. reject) (λ _.
+    branch q e a (eqb e.kind 14 && eqb (length e.payload) 0) (λ _. reset q e) (λ _.
+    branch q e a (eqb e.kind 7)
+        (λ rx. frame q e strict (eqb (mac e.payload 0) 281474976710655)
+            (acd_packet q e.payload) a good grind_qf) (λ _.
+    branch q e a (eqb (length e.payload) 2 && leb (jitter e) 1000) (λ valid.
+    branch q e a (eqb e.kind 11) (λ init. begin q e (jitter e) a good grind_qf grind_qf) (λ _.
+    branch q e a (eqb e.kind 12) (λ poll. timer q e (jitter e) a good grind_qf grind_qf)
+        (λ _. reject))) (λ _. reject))))
+
+pub project : (q : Acd) (e : Event) (c : Bool) (s t : State) (x y : Acd × Action) →
+    Law q e (cond c x y) → Law q e (cond {A = State × (Acd × Action)} c (s, x) (t, y)).1
+project q e true s t x y h = h
+project q e false s t x y h = h
+
+pub clock : (q : Acd) (e : Event) (c : Bool) {x y : State × (Acd × Action)} →
+    Law q e x.1 → Law q e y.1 → Law q e (cond c x y).1
+clock q e true l r = l
+clock q e false l r = r
+
+pub step_law : (s : State) (q : Acd) (e : Event) → scheduled q ≡ true → Law q e (result s q e)
+step_law s q e good =
+    let r = acd_input q e s.strict in
+    let learned = ethernet_step s e in
+    clock q e (ltb e.now s.now) (quiet q e 3 good grind_qf)
+        (project q e (eqb r.1.kind 8) learned.0 (record s { now = e.now }) (r.0, learned.1) r
+            (input_law q e s.strict learned.1 good))
+
+-- The counter follows observable poll outputs. Losing the address or
+-- resetting the link discards every credit from the previous attempt.
+abbrev pub replay : State → Acd → List Event → Acd
+replay s q [] = q
+replay s q (e ∷ es) =
+    let r = acd_step s q e in replay r.0 r.1.0 es
+
+abbrev pub counted : State → Acd → ℕ → List Event → ℕ
+counted s q n [] = n
+counted s q n (e ∷ es) =
+    let r = acd_step s q e in counted r.0 r.1.0 (credit n e r.1) es
+
+pub witnessed : (s : State) (q : Acd) (n : ℕ) (es : List Event) →
+    scheduled q ≡ true → level q ≡ n →
+    (scheduled (replay s q es) ≡ true) × (level (replay s q es) ≡ counted s q n es)
+witnessed s q n [] good eq = (good, eq)
+witnessed s q n (e ∷ es) good eq =
+    let r = acd_step s q e in
+    let law = step_law s q e good in
+    witnessed r.0 r.1.0 (credit n e r.1) es law.deadlines
+        (law.account ∙ ap (λ k. credit k e r.1) eq)
+
+pub checked : (q : Acd) → usable q ≡ true → level q ≡ 4
+checked q ok = rw ok refl
+
+pub no_early_use : (s : State) (q : Acd) (es : List Event) → q.phase ≡ 0 →
+    usable (replay s q es) ≡ true → counted s q 0 es ≡ 4
+no_early_use s q es idle active =
+    let h = witnessed s q 0 es grind_qf grind_qf in
+    sym h.1 ∙ checked (replay s q es) active
+
+pub zero_observation : (q : Acd) (t : ℕ) (strict bc : Bool) (p : Packet) →
+    p.spa ≡ 0 → (acd_observe q t strict p bc).1.kind ≢ 8
+zero_observation q t strict bc p zero = grind_qf
+
+pub no_zero_learning : (s : State) (q : Acd) (e : Event) (p : Packet) →
+    e.kind ≡ 7 → acd_packet q e.payload ≡ Some p → p.spa ≡ 0 →
+    (acd_step s q e).0.cache ≡ s.cache
+no_zero_learning s q e p rx packet zero =
+    let h = zero_observation q e.now s.strict (eqb (mac e.payload 0) 281474976710655) p zero in
+    let stop : (acd_input q e s.strict).1.kind ≢ 8 = rw (rx, packet) grind_qf in
+    grind_qf
+
+pub simultaneous : (q : Acd) (t : ℕ) (strict : Bool) (p : Packet) →
+    usable q ≡ false → p.op ≡ 1 → p.spa ≡ 0 → p.tpa ≡ q.key.ip → p.sha ≢ q.mac →
+    ((acd_observe q t strict p true).0.phase ≡ 0) × ((acd_observe q t strict p true).1.kind ≡ 4)
+simultaneous q t strict p tentative request zero target other = (grind_qf, grind_qf)
+
+pub relinquish : (q : Acd) (t : ℕ) → q.defended ≡ true → t - q.defense_at < 10000 →
+    ((acd_conflict q t).0.phase ≡ 0) × ((acd_conflict q t).1.kind ≡ 4)
+relinquish q t defended recent = (grind_qf, grind_qf)
+
+pub rate_limit : (q : Acd) (e : Event) (j : ℕ) → 10 ≤ q.conflicts → e.now - q.rate_at < 60000 →
+    acd_start q e j ≡ (q, signal 3)
+rate_limit q e j many recent = grind_qf
+
+-- A successful trace prevents an always-disabled implementation from
+-- satisfying the safety requirement vacuously.
+abbrev initial : Acd
+initial = record {
+    key = record { iface = 1; vlan = 100; ip = 3221225985 };
+    mac = 2199023255553; phase = 0; at = 0; wait = 0;
+    conflicts = 0; rate_at = 0; defended = false; defense_at = 0;
+}
+
+abbrev empty : State
+empty = record { now = 0; ttl = 0; capacity = 0; strict = false; cache = []; trusted = [] }
+
+abbrev poll : ℕ → Event
+poll t = record { kind = 12; now = t; key = initial.key; mac = initial.mac; payload = [ 0, 0 ] }
+
+abbrev sequence : ℕ → List Event
+sequence t = [ record (poll 0) { kind = 11 }, poll 0, poll 1000, poll 2000, poll t ]
+
+activation_witness : (usable (replay empty initial (sequence 3999)) ≡ false) ×
+    (usable (replay empty initial (sequence 4000)) ≡ true)
+activation_witness = (refl, refl)
+
+-- A late first probe is the new origin even if a link reset follows.
+-- A different IP and different jitter cannot make Begin succeed early.
+pub probe_spacing : (q : Acd) (t j reset_at : ℕ) (e : Event) (d : ℕ) →
+    q.phase ≡ 1 → 10 ≤ q.conflicts → (acd_timer q t j).1.kind ≡ 5 →
+    e.now - t < 60000 →
+    let after = acd_reset (acd_timer q t j).0 reset_at in
+    (after.rate_at ≡ t) × (acd_start after e d ≡ (after, signal 3))
+probe_spacing q t j reset_at e d first many sent early = (grind_qf, grind_qf)

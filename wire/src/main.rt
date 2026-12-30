@@ -1,7 +1,7 @@
 //! Local batch protocol. All time in the core comes from Event, never from this driver.
 #![dialect(Rust)]
 
-use arp::{resolve, Slot, Action, Entry, Event, Key, State, decode, encode, encode_frame, ethernet_step, lookup, step};
+use arp::{acd_step, Acd, resolve, Slot, Action, Entry, Event, Key, State, decode, encode, encode_frame, ethernet_step, lookup, step};
 use std::io::{self, Read, Write};
 use std::hint::black_box;
 use std::time::Instant;
@@ -92,7 +92,7 @@ fn codec() {
     io::stdout().write_all(&out).unwrap();
 }
 
-fn replay(resolver: bool) {
+fn replay(resolver: bool, detection: bool) {
     let b = input_bytes();
     let mut i = 0;
     let ttl = number(&b, &mut i, 8);
@@ -108,6 +108,12 @@ fn replay(resolver: bool) {
     }
     let mut slot = if resolver {
         Some(Slot { key: key(&b, &mut i), high: 0, pending: false, attempts: 0, sent: false, at: 0 })
+    } else { None };
+    let mut detector = if detection {
+        let k = key(&b, &mut i);
+        let mac = number(&b, &mut i, 8);
+        Some(Acd { key: k, mac, phase: 0, at: 0, wait: 0, conflicts: 0, rate_at: 0,
+            defended: false, defense_at: 0 })
     } else { None };
     let mut s = State { now: 0, ttl, capacity, strict: strict != 0, cache: Vec::new(), trusted };
     let mut out = Vec::new();
@@ -127,8 +133,25 @@ fn replay(resolver: bool) {
         let mut frame = if kind >= 7 && kind <= 9 { Some(k.vlan) } else { None };
         let mut replaced = 0u64;
         let mut completed = 0u64;
-        let (next, action) = match slot {
-            Some(q) if kind == 10 => {
+        let (next, action) = match (detector, slot) {
+            (Some(q), _) => {
+                let (state, (r, a)) = acd_step(s, q, &event);
+                detector = Some(r);
+                frame = Some(r.key.vlan);
+                out.extend_from_slice(&r.key.iface.to_le_bytes());
+                out.extend_from_slice(&r.key.vlan.to_le_bytes());
+                out.extend_from_slice(&r.key.ip.to_le_bytes());
+                out.extend_from_slice(&r.mac.to_le_bytes());
+                out.push(r.phase);
+                out.extend_from_slice(&r.at.to_le_bytes());
+                out.extend_from_slice(&r.wait.to_le_bytes());
+                out.push(r.conflicts);
+                out.extend_from_slice(&r.rate_at.to_le_bytes());
+                out.push(r.defended as u8);
+                out.extend_from_slice(&r.defense_at.to_le_bytes());
+                (state, a)
+            }
+            (_, Some(q)) if kind == 10 => {
                 let (state, r) = resolve(s, q, &event);
                 slot = Some(r.slot);
                 replaced = r.replaced;
@@ -207,8 +230,9 @@ fn bench() {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() == 1 { replay(false); }
-    else if args.len() == 2 && args[1] == "--resolve" { replay(true); }
+    if args.len() == 1 { replay(false, false); }
+    else if args.len() == 2 && args[1] == "--resolve" { replay(true, false); }
+    else if args.len() == 2 && args[1] == "--acd" { replay(false, true); }
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
     else { std::process::exit(2); }

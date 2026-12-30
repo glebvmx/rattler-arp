@@ -81,18 +81,21 @@ func TestInvalidInput(t *testing.T) {
 
 func TestReservation(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
-	const run = `{"id":77,"display_title":"Package v0.3.0 draft 12","head_sha":"` + sha + `","run_attempt":1}`
+	const run = `{"id":77,"display_title":"Package v0.4.1 draft 12","head_sha":"` + sha + `","run_attempt":1}`
 	const history = `{"total_count":1,"workflow_runs":[` + run + `]}`
-	const draft = `{"id":12,"draft":true,"tag_name":"v0.3.0","target_commitish":"` + sha +
+	const draft = `{"id":12,"draft":true,"tag_name":"v0.4.1","target_commitish":"` + sha +
 		`","author":{"login":"glebvmx","id":40228716,"type":"User"},"assets":[]}`
 	const releases = "[" + draft + "]"
 	const empty = "[]"
 	other := strings.Replace(run, "77", "76", 1)
 	duplicate := `{"total_count":2,"workflow_runs":[` + run + "," + other + `]}`
-	const previous = `{"total_count":3,"workflow_runs":[` + run +
-		`,{"id":76,"display_title":"Package v0.2.0 draft 11"},{"id":75,"display_title":"Package v0.1.0 draft 10"}]}`
-	const previousReleases = `[{"id":11,"tag_name":"v0.2.0","draft":false},` +
-		`{"id":10,"tag_name":"v0.1.0","draft":false},` + draft + "]"
+	const previous = `{"total_count":4,"workflow_runs":[` + run +
+		`,{"id":76,"display_title":"Package v0.3.0 draft 11"}` +
+		`,{"id":75,"display_title":"Package v0.2.0 draft 10"}` +
+		`,{"id":74,"display_title":"Package v0.1.0 draft 9"}]}`
+	const previousReleases = `[{"id":11,"tag_name":"v0.3.0","draft":false},` +
+		`{"id":10,"tag_name":"v0.2.0","draft":false},` +
+		`{"id":9,"tag_name":"v0.1.0","draft":false},` + draft + "]"
 	with := func(old, replacement string) string {
 		return strings.Replace(releases, old, replacement, 1)
 	}
@@ -108,6 +111,7 @@ func TestReservation(t *testing.T) {
 		{"noncanonical id", "012", history, releases, empty, false},
 		{"missing run", "12", strings.Replace(history, "77", "76", 1), releases, empty, false},
 		{"wrong head", "12", strings.Replace(history, sha, "main", 1), releases, empty, false},
+		{"different head SHA", "12", strings.Replace(history, sha, strings.Repeat("b", 40), 1), releases, empty, false},
 		{"rerun", "12", strings.Replace(history, "attempt\":1", "attempt\":2", 1), releases, empty, false},
 		{"another attempt", "12", duplicate, releases, empty, false},
 		{"truncated history", "12", strings.Replace(history, "count\":1", "count\":2", 1), releases, empty, false},
@@ -115,21 +119,21 @@ func TestReservation(t *testing.T) {
 		{"multiple drafts", "12", history, "[" + draft + "," + draft + "]", empty, false},
 		{"published", "12", history, with("true", "false"), empty, false},
 		{"wrong release", "12", history, with("12", "13"), empty, false},
-		{"wrong tag", "12", history, with("v0.3.0", "latest"), empty, false},
+		{"wrong tag", "12", history, with("v0.4.1", "latest"), empty, false},
 		{"wrong target", "12", history, with(sha, "main"), empty, false},
 		{"different commit", "12", history, with(sha, strings.Repeat("a", 40)), empty, false},
 		{"other author", "12", history, with("40228716", "1"), empty, false},
 		{"app attribution", "12", history, with("{", `{"performed_via_github_app":{},`), empty, false},
 		{"asset present", "12", history, with("[]", "[{}]"), empty, false},
 		{"unknown assets", "12", history, with("[]", "null"), empty, false},
-		{"tag exists", "12", history, releases, `[{"ref":"refs/tags/v0.3.0"}]`, false},
+		{"tag exists", "12", history, releases, `[{"ref":"refs/tags/v0.4.1"}]`, false},
 		{"tag unavailable", "12", history, releases, "null", false},
 		{"query failed", "12", history, releases, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const runs = "/actions/workflows/ci.yml/runs?event=workflow_dispatch&per_page=100&page=1"
 			const drafts = "/releases?per_page=100&page=1"
-			const tags = "/git/matching-refs/tags/v0.3.0"
+			const tags = "/git/matching-refs/tags/v0.4.1"
 			responses := map[string]string{runs: tc.runs, drafts: tc.releases, tags: tc.refs}
 			client := &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
 				path := strings.TrimPrefix(req.URL.String(), repository)
