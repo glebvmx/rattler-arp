@@ -691,3 +691,66 @@ indexed_step q e = let r = dispatch q.state e in
     cond (eqb e.kind 1)
         (cond (ltb e.now q.state.now) (q, signal 3) (at_time, indexed_query at_time e.key))
         (record q { state = r.0; cache = bank r.0.cache }, r.1)
+
+pub record CorePort : Type 0 where
+  pub vrf : ℕ
+  pub generation : ℕ
+  pub revision : ℕ
+  pub active : Bool
+  pub local : Key
+  pub mac : ℕ
+
+pub record CoreStamp : Type 0 where
+  pub vrf : ℕ
+  pub generation : ℕ
+  pub revision : ℕ
+  pub strict : Bool
+
+pub record CoreOutput : Type 0 where
+  pub endpoint : CorePort
+  pub reply : Resolution
+  pub drain : Bool
+
+abbrev pub core_cancel : Slot → Slot × ℕ
+core_cancel r = (record r { pending = false; attempts = 0 }, cond r.pending r.high 0)
+
+abbrev pub core_result : CorePort → Slot → Action → Bool → CoreOutput
+core_result q r a drain = record { endpoint = q; drain = drain;
+    reply = record { slot = r; action = a; replaced = 0; completed = 0 } }
+
+abbrev pub core_scope : CorePort → CoreStamp → Event → Bool
+core_scope q x e = eqb q.vrf x.vrf && link q.local e.key
+
+abbrev pub core_newer : CorePort → CoreStamp → ℕ → Bool
+core_newer q x k = (eqb k 18 && ltb q.generation x.generation && ltb 0 x.revision) ||
+    (eqb k 19 && q.active && eqb x.generation q.generation && ltb q.revision x.revision)
+
+abbrev pub core_current : CorePort → CoreStamp → Bool
+core_current q x = q.active && eqb x.generation q.generation && eqb x.revision q.revision
+
+abbrev pub core_target : CorePort → Slot → Event → Bool
+core_target q r e = eqb e.kind 10 && same e.key r.key && eqb e.mac q.mac &&
+    eqb (length e.payload) 12 && eqb (ip e.payload 0) q.local.ip
+
+abbrev pub core_data : State → CorePort → Slot → Event → State × CoreOutput
+core_data s q r e =
+    let v = resolve s r e in let z = step s e in let f = ethernet_step s e in
+    cond (core_target q r e) (v.0, record { endpoint = q; reply = v.1; drain = false })
+    (cond (leb e.kind 3) (z.0, core_result q r z.1 false)
+    (cond (eqb e.kind 7 && same e.key q.local && eqb e.mac q.mac)
+        (f.0, core_result q r f.1 false) (s, core_result q r (signal 3) false)))
+
+abbrev pub core_step : State → CorePort → Slot → CoreStamp → List Entry → Event → State × CoreOutput
+core_step s q r x rows e =
+    let deny : State × CoreOutput = (s, core_result q r (signal 3) false) in
+    let ok = bind_ok s e in
+    let fresh = record q { generation = x.generation; revision = x.revision; active = ok;
+        local = e.key; mac = e.mac } in
+    let cold = record (retire s e.now) { strict = false } in
+    cond (core_scope q x e)
+    (cond (core_newer q x e.kind)
+        (record cold { strict = ok && x.strict; trusted = cond ok rows [] },
+         core_result fresh r (signal (cond ok 0 3)) true)
+    (cond (core_current q x)
+        (cond (eqb e.kind 20) (cold, core_result (record q { active = false }) r (signal 0) true)
+            (core_data s q r e)) deny)) deny

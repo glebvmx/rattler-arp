@@ -9,4 +9,5 @@ pub mod Profiles
 pub mod Inspection
 pub mod Session
 pub mod Indexed
+pub mod Core
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)

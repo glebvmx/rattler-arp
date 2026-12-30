@@ -1,0 +1,86 @@
+from RattleGenerated.Prelude use Bool, List, [], cond, eqb, false, leb, length, ltb, true, ℕ,
+    ◌&&◌, ◌<◌, ◌||◌, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.arp.specs use State, Slot, Entry, Event, CorePort, CoreStamp, signal, same, link, ip,
+    bind_ok, core_result, core_step, core_data, core_scope, core_newer, core_current, core_target,
+    core_cancel, resolve, due
+
+-- P46. An event from another routing instance or link cannot even advance time.
+pub isolated : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    core_scope q x e ≡ false → core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
+isolated s q r x b e outside = grind_qf
+
+pub wrong_vrf : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    x.vrf ≢ q.vrf → core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
+wrong_vrf s q r x b e other = isolated s q r x b e grind_qf
+
+pub wrong_link : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    link q.local e.key ≡ false → core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
+wrong_link s q r x b e other = isolated s q r x b e grind_qf
+
+-- P47. A delayed delivery, control update or fence is inert.
+pub old_generation : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    x.generation < q.generation → core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
+old_generation s q r x b e old = grind_qf
+
+pub old_revision : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    x.generation ≡ q.generation → x.revision < q.revision →
+    core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
+old_revision s q r x b e gen old = grind_qf
+
+pub exact_data : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    e.kind < 18 → (core_step s q r x b e).1.reply.action.kind ≢ 3 →
+    (q.active ≡ true) × (x.generation ≡ q.generation) × (x.revision ≡ q.revision)
+exact_data s q r x b e data_kind accepted = (grind_qf, grind_qf, grind_qf)
+
+-- P48. Only a strictly newer configuration can replace a live policy.
+pub no_replay : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    e.kind ≡ 19 → x.revision ≤ q.revision →
+    core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
+no_replay s q r x b e update old = grind_qf
+
+pub replaced_policy : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    core_scope q x e ≡ true → core_newer q x e.kind ≡ true →
+    ((core_step s q r x b e).0.cache ≡ []) ×
+    ((core_step s q r x b e).0.trusted ≡ cond (bind_ok s e) b []) ×
+    ((core_step s q r x b e).0.strict ≡ (bind_ok s e && x.strict)) ×
+    ((core_step s q r x b e).1.drain ≡ true) ×
+    ((core_step s q r x b e).1.endpoint.active ≡ bind_ok s e) ×
+    ((core_step s q r x b e).1.endpoint.generation ≡ x.generation) ×
+    ((core_step s q r x b e).1.endpoint.revision ≡ x.revision)
+replaced_policy s q r x b e scope newer =
+    (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf)
+
+-- P49. A current fence retires the port even when its timestamp is late.
+pub fence : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    core_scope q x e ≡ true → core_current q x ≡ true → e.kind ≡ 20 →
+    ((core_step s q r x b e).0.cache ≡ []) ×
+    ((core_step s q r x b e).0.trusted ≡ []) ×
+    ((core_step s q r x b e).1.endpoint.active ≡ false) ×
+    ((core_step s q r x b e).1.drain ≡ true) ×
+    (s.now ≤ (core_step s q r x b e).0.now)
+fence s q r x b e scope current stop = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub closed : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    q.active ≡ false → e.kind ≢ 18 → core_step s q r x b e ≡ (s, core_result q r (signal 3) false)
+closed s q r x b e off other = grind_qf
+
+-- P50. A single drained slot reports the pending ticket once and retains cooldown.
+pub cancel : (r : Slot) (t : ℕ) →
+    ((core_cancel r).1 ≡ cond r.pending r.high 0) ×
+    ((core_cancel r).0.pending ≡ false) × ((core_cancel r).0.attempts ≡ 0) ×
+    ((core_cancel r).0.high ≡ r.high) × (due (core_cancel r).0 t ≡ due r t) ×
+    ((core_cancel (core_cancel r).0).1 ≡ 0)
+cancel r t = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf)
+
+-- P51. Resolver events are tied to the selected peer and bound local identity.
+pub target : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    e.kind ≡ 10 → (core_step s q r x b e).1.reply.action.kind ≢ 3 →
+    (same e.key r.key ≡ true) × (e.mac ≡ q.mac) × (length e.payload ≡ 12) ×
+    (ip e.payload 0 ≡ q.local.ip) × ((core_step s q r x b e).1.reply ≡ (resolve s r e).1)
+target s q r x b e req accepted = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf)
+
+-- P52. The frame path cannot impersonate another local endpoint.
+pub bound_receive : (s : State) (q : CorePort) (r : Slot) (x : CoreStamp) (b : List Entry) (e : Event) →
+    e.kind ≡ 7 → (core_step s q r x b e).1.reply.action.kind ≢ 3 →
+    (same e.key q.local ≡ true) × (e.mac ≡ q.mac)
+bound_receive s q r x b e rx accepted = (grind_qf, grind_qf)
