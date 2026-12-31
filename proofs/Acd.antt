@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ, ◌&&◌, ◌||◌, ◌∷◌, ◌+◌, ◌-◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌<◌
-from Rattle.arp.specs use Acd, State, Event, Action, Packet, acd_step, acd_input, acd_packet, acd_rx, mac, acd_frame, acd_observe, acd_start, acd_timer, acd_reset, acd_request, acd_conflict, usable, elapsed, scoped, jitter, signal, same, ethernet_step
+from Rattle.arp.specs use Acd, State, Event, Action, Packet, acd_step, acd_input, acd_packet, acd_rx, mac, acd_frame, acd_observe, acd_start, acd_timer, acd_reset, acd_request, acd_conflict, usable, elapsed, scoped, jitter, signal, same, endpoint_receive
 from std.Path use ap, sym, ◌∙◌
 
 -- Credit three probe transmissions and then the first announcement.
@@ -125,11 +125,11 @@ clock q e false l r = r
 
 pub step_law : (s : State) (q : Acd) (e : Event) → scheduled q ≡ true → Law q e (result s q e)
 step_law s q e good =
-    let r = acd_input q e s.strict in
-    let learned = ethernet_step s e in
+    let r = acd_input q e false in
+    let learned = endpoint_receive s e in
     clock q e (ltb e.now s.now) (quiet q e 3 good grind_qf)
         (project q e (eqb r.1.kind 8) learned.0 (record s { now = e.now }) (r.0, learned.1) r
-            (input_law q e s.strict learned.1 good))
+            (input_law q e false learned.1 good))
 
 -- The counter follows observable poll outputs. Losing the address or
 -- resetting the link discards every credit from the previous attempt.
@@ -170,8 +170,8 @@ pub no_zero_learning : (s : State) (q : Acd) (e : Event) (p : Packet) →
     e.kind ≡ 7 → acd_packet q e.payload ≡ Some p → p.spa ≡ 0 →
     (acd_step s q e).0.cache ≡ s.cache
 no_zero_learning s q e p rx packet zero =
-    let h = zero_observation q e.now s.strict (eqb (mac e.payload 0) 281474976710655) p zero in
-    let stop : (acd_input q e s.strict).1.kind ≢ 8 = rw (rx, packet) grind_qf in
+    let h = zero_observation q e.now false (eqb (mac e.payload 0) 281474976710655) p zero in
+    let stop : (acd_input q e false).1.kind ≢ 8 = rw (rx, packet) grind_qf in
     grind_qf
 
 pub simultaneous : (q : Acd) (t : ℕ) (strict : Bool) (p : Packet) →
