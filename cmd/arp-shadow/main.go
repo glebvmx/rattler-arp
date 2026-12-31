@@ -17,15 +17,21 @@ import (
 func main() {
 	worker := flag.String("worker", os.Getenv("ARP_WORKER"), "path to the verified ARP worker")
 	live := flag.Bool("live", false, "compare an ordered JSONL feed of copied events and reference decisions")
+	diff := flag.Bool("diff", false, "compare a version 1 capture and report differing decision fields")
 	flag.Parse()
-	if flag.NArg() != 0 || *worker == "" {
-		fmt.Fprintln(os.Stderr, "usage: arp-shadow [-live] -worker PATH")
+	if flag.NArg() != 0 || *worker == "" || (*live && *diff) {
+		fmt.Fprintln(os.Stderr, "usage: arp-shadow [-live|-diff] -worker PATH")
 		os.Exit(2)
 	}
 	compare := run
-	if *live {
-		// Let a broken stdout return EPIPE so CompareLive can close the worker.
+	if *diff {
+		compare = runDiff
+	}
+	if *live || *diff {
+		// Handle a closed stdout as an output error in both modes.
 		signal.Ignore(syscall.SIGPIPE)
+	}
+	if *live {
 		compare = runLive
 	}
 	code, err := compare(context.Background(), *worker, os.Stdin, os.Stdout)
@@ -63,6 +69,20 @@ func runLive(ctx context.Context, worker string, in io.Reader, out io.Writer) (i
 	}
 	if report.Losses != 0 || report.Differences != 0 {
 		return 1, fmt.Errorf("%d differing events, %d interruptions, %d discarded events", report.Differences, report.Losses, report.Discarded)
+	}
+	return 0, nil
+}
+
+func runDiff(ctx context.Context, worker string, in io.Reader, out io.Writer) (int, error) {
+	report, err := simulator.CompareDifferential(ctx, worker, in)
+	if err != nil {
+		return 2, err
+	}
+	if err := json.NewEncoder(out).Encode(report); err != nil {
+		return 2, err
+	}
+	if len(report.Differences) != 0 {
+		return 1, fmt.Errorf("%d differing events", len(report.Differences))
 	}
 	return 0, nil
 }

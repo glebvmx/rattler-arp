@@ -4,6 +4,8 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
+**v1.3.0 · [Differential replay](DIFFERENTIAL.md).** Run `arp-shadow -diff` on a version 1 capture. The report identifies the input and worker by digest and lists differing decision fields for each event. Five offline histories cover renewal, loss, retries, timeout, VRF moves and policy changes.
+
 **v1.2.0 · [Live shadow receiver](LIVE.md).** Feed ordered copies and independent decisions to `arp-shadow -live`. A gap stops comparison until a fresh epoch. The Linux stand checks disconnect and continued service by the existing owner. A HOP NOS Core producer is still required.
 
 **v1.1.0 · [Go Core SDK](SDK.md).** Open one local worker, step through events and close the session. Each reply is checked against the Go model. The host retains all packet and neighbor authority. See the [roadmap through v2.0.0](ROADMAP.md#integration-roadmap-through-v200).
@@ -57,7 +59,7 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "1.2.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "1.3.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - [`ipv4_step(State, &Event) -> (State, Action)`](API.md#canonical-events) is the stable transition for frames, lookups and administration. The remaining entry points include lower-level operations and optional profiles.
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
