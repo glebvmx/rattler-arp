@@ -2,7 +2,7 @@
 
 [Sample feed](simulator/sample-live.jsonl) · [Go types](simulator/live.go) · [Core SDK](SDK.md) · [Event rules](CORE.md#events) · [Integration roadmap](ROADMAP.md#integration-roadmap-through-v200)
 
-The v1.2.0 receiver checks copies of events and independent decisions as they arrive. It starts the [worker pinned for this release](ci/stand/proofs.sha256) once per epoch. It exposes no transmit, route, packet-queue or neighbor-write callback. The established owner continues to serve traffic. The stand uses Linux as that owner. A HOP NOS Core producer and live Core acceptance are still outstanding.
+The v1.2.0 receiver checks copies of events and independent decisions as they arrive. It starts the [worker pinned for this release](ci/stand/proofs.sha256) once per epoch. It exposes no transmit, route, packet-queue or neighbor-write callback. The established owner continues to serve traffic. The stand uses Linux as that owner. The planned Rattler NOS producer has not been tested.
 
 ## Try the sample
 
@@ -46,4 +46,4 @@ Invoke a built command directly to distinguish nonzero exit codes. Drain output 
 
 [Command tests](cmd/arp-shadow/live_test.go) cover multiple VRFs, duplicate and missing copies, late delivery, pending work at reset, every reference field and broken pipes. The [isolated VLAN test](linuxarp/core_linux_test.go) mirrors bind, lookup, resolution, reply, poll and reverse request while Linux owns the address. It exercises a sequence gap and recovery, checks the observed neighbor and watches for extra ARP frames for 50 ms after comparison. Linux must answer again after disconnect. The capture tolerates exact Linux request retries before the reply. It cannot attribute a byte-identical duplicate during that interval. The [stand](ci/README.md) retains both reports and compares the original six-event capture byte for byte.
 
-These tests cover the receiver and one Linux observation path. A Core owner must supply a separately authorized copy producer and reference decisions for the [next integration tests](ROADMAP.md#integration-roadmap-through-v200). Live Core delivery, deployment and ownership transfer have not been tested.
+These tests cover the receiver and one Linux observation path. The Rattler NOS integration requires a separately authorized copy producer and reference decisions for the [next integration tests](ROADMAP.md#integration-roadmap-through-v200). Live Rattler NOS delivery, deployment and ownership transfer have not been tested.

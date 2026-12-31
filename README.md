@@ -10,13 +10,13 @@ A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) de
 
 **v1.3.0 · [Differential replay](DIFFERENTIAL.md).** Run `arp-shadow -diff` on a version 1 capture. The report identifies the input and worker by digest and lists differing decision fields for each event. Five offline histories cover renewal, loss, retries, timeout, VRF moves and policy changes.
 
-**v1.2.0 · [Live shadow receiver](LIVE.md).** Feed ordered copies and independent decisions to `arp-shadow -live`. A gap stops comparison until a fresh epoch. The Linux stand checks disconnect and continued service by the existing owner. A HOP NOS Core producer is still required.
+**v1.2.0 · [Live shadow receiver](LIVE.md).** Feed ordered copies and independent decisions to `arp-shadow -live`. A gap stops comparison until a fresh epoch. The Linux stand checks disconnect and continued service by the existing owner. The next step is a read-only event producer for Rattler NOS.
 
 **v1.1.0 · [Go Core SDK](SDK.md).** Open one local worker, step through events and close the session. Each reply is checked against the Go model. The host retains all packet and neighbor authority. See the [roadmap through v2.0.0](ROADMAP.md#integration-roadmap-through-v200).
 
 **v1.0.0 stabilizes the [Ethernet/IPv4 API](API.md).** Pass a canonical event and the previous state to `ipv4_step`. A raw payload command or malformed envelope leaves even the clock unchanged. Once a frame is admitted, content or policy rejection can advance time without changing the cache. See the [RFC matrix and resource limits](CONFORMANCE.md) and [independent verification report](VERIFICATION.md).
 
-**[Offline shadow adapter for HOP NOS Core](CORE.md).** Replay ordered events for separate VRFs and interface lifetimes. Compare proposed actions and ticket retirements with a supplied reference. The adapter has no send or neighbor-write path. [Synthetic peer tests](simulator/README.md#core-shadow-replay) cover moves and restart. A [sanitized LAN renewal trace](CORE.md#lan-renewal-trace) compares proposals with ARP frames observed on isolated Linux. The owner [accepted the offline contract and trace](ROADMAP.md#offline-acceptance). Live integration remains unverified.
+**[Earlier offline replay for HOP NOS Core](CORE.md).** Replay ordered events for separate VRFs and interface lifetimes. Compare proposed actions and ticket retirements with a supplied reference. The adapter has no send or neighbor-write path. [Synthetic peer tests](simulator/README.md#core-shadow-replay) cover moves and restart. A [sanitized LAN renewal trace](CORE.md#lan-renewal-trace) compares proposals with ARP frames observed on isolated Linux. The owner [accepted the offline contract and trace](ROADMAP.md#offline-acceptance). Live integration remains unverified.
 
 **Optional [cache index](DESIGN.md#indexed-cache).** It supports up to 4,096 cache entries and 4,096 trusted bindings. [AnTT checks](PROOFS.md#obligations) that the index preserves reference actions and state across finite traces. [Peer exchanges](simulator/README.md#indexed-cache) exercise collisions, expiry and recovery.
 
