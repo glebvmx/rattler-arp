@@ -48,10 +48,12 @@ func TestDiffInvalid(t *testing.T) {
 	p.VRF++
 	c.Trace.Ports = append(c.Trace.Ports, p)
 	bad = append(bad, encodeDiff(t, c))
-	for _, raw := range bad {
+	const invalid = "invalid differential capture"
+	want := []string{invalid, invalid, invalid, "event 1: expected initial bind", "port 1: missing initial bind"}
+	for i, raw := range bad {
 		var out bytes.Buffer
-		code, err := runDiff(t.Context(), os.Getenv("ARP_WORKER"), bytes.NewReader(raw), &out)
-		if code != 2 || err == nil || out.Len() != 0 {
+		code, err := runDiff(t.Context(), "", bytes.NewReader(raw), &out)
+		if code != 2 || err == nil || err.Error() != want[i] || out.Len() != 0 {
 			t.Fatal(code, err)
 		}
 	}

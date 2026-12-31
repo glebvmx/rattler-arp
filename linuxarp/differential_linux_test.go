@@ -34,7 +34,7 @@ func earlyDelivery(t *testing.T, fd int) {
 	if n, err := syscall.Write(raw, frame); err != nil || n != len(frame) {
 		t.Fatal(n, err)
 	}
-	expectDelivery(t, fd, 'e')
+	expectDelivery(t, fd, 'e', nil)
 	// Use the kernel broadcast path, with no ARP target.
 	c, err := net.DialUDP("udp4", &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 67}, &net.UDPAddr{IP: net.IPv4(192, 0, 2, 255), Port: 68})
 	if err != nil {
@@ -44,12 +44,12 @@ func earlyDelivery(t *testing.T, fd int) {
 	if _, err := c.Write([]byte{'b'}); err != nil {
 		t.Fatal(err)
 	}
-	expectDelivery(t, fd, 'b')
+	expectDelivery(t, fd, 'b', nil)
 }
 
-// Observe the marker at the client in wire order. Any intervening ARP,
-// including an unexpected probe on the warm path, fails the test.
-func expectDelivery(t *testing.T, fd int, marker byte) {
+// Observe the marker at the client in wire order. Only the cold
+// path may contain an exact retransmission before the first delivery.
+func expectDelivery(t *testing.T, fd int, marker byte, retry []byte) {
 	t.Helper()
 	var buf [maxFrameSize]byte
 	var control [128]byte
@@ -73,7 +73,14 @@ func expectDelivery(t *testing.T, fd int, marker byte) {
 			off = 18
 		}
 		proto := binary.BigEndian.Uint16(frame[off-2:])
-		if proto == 0x0806 {
+		if proto == arpEtherType {
+			if marker == 'x' && retry != nil {
+				normalized, err := normalizeFrame(frame, tag, stripped)
+				if err == nil && bytes.Equal(normalized, retry) {
+					t.Log("duplicate Linux request before cold delivery")
+					continue
+				}
+			}
 			t.Fatal("unexpected ARP before delivery", marker)
 		}
 		if proto != 0x0800 {

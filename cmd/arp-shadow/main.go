@@ -27,9 +27,11 @@ func main() {
 	if *diff {
 		compare = runDiff
 	}
-	if *live {
-		// Let a broken stdout return EPIPE so CompareLive can close the worker.
+	if *live || *diff {
+		// Handle a closed stdout as an output error in both modes.
 		signal.Ignore(syscall.SIGPIPE)
+	}
+	if *live {
 		compare = runLive
 	}
 	code, err := compare(context.Background(), *worker, os.Stdin, os.Stdout)

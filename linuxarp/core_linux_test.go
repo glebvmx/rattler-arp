@@ -148,9 +148,9 @@ func TestLinuxCore(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	record(oracle.Event{Kind: 7, Key: local, MAC: mac, Data: reply}, oracle.Action{}, 0)
-	expectDelivery(t, fd, 'x')
+	expectDelivery(t, fd, 'x', request)
 	run("bash", "--noprofile", "--norc", "-c", "printf w >/dev/udp/192.0.2.2/9")
-	expectDelivery(t, fd, 'w')
+	expectDelivery(t, fd, 'w', nil)
 	t.Log("verified early, broadcast, cold and warm UDP delivery")
 	poll := []byte{192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0}
 	record(oracle.Event{Kind: 10, Key: remote, MAC: mac, Data: poll}, oracle.Action{Kind: 1, MAC: 0x020000000002}, 1)
