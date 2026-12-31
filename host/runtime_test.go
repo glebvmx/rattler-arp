@@ -3,8 +3,10 @@ package host
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"slices"
@@ -59,6 +61,7 @@ type runLink struct {
 	t *testing.T
 	*Runtime
 	Config
+	trace *history
 }
 
 func openLink(t *testing.T, c Config) runLink {
@@ -76,12 +79,18 @@ func openLink(t *testing.T, c Config) runLink {
 			t.Error(err)
 		}
 	})
-	return runLink{t, r, c}
+	h := &history{Config: c}
+	r.s.delay = func() []byte {
+		v := uint16((len(h.Steps)*197 + 311) % 1001)
+		h.jitter = &v
+		return binary.BigEndian.AppendUint16(nil, v)
+	}
+	return runLink{t, r, c, h}
 }
 
 func (l runLink) step(now uint64, cmd any, kind uint8) Result {
 	l.t.Helper()
-	got, err := l.Step(l.t.Context(), l.Lifetime, now, cmd)
+	got, err := l.capture(now, cmd)
 	if err != nil || got.Action.Kind != kind {
 		l.t.Fatalf("%T at %d: got %+v err %v want %d", cmd, now, got, err, kind)
 	}
@@ -89,7 +98,7 @@ func (l runLink) step(now uint64, cmd any, kind uint8) Result {
 }
 func (l runLink) invalid(now uint64, cmd any) {
 	l.t.Helper()
-	if _, err := l.Step(l.t.Context(), l.Lifetime, now, cmd); !errors.Is(err, ErrInvalid) {
+	if _, err := l.capture(now, cmd); !errors.Is(err, ErrInvalid) {
 		l.t.Fatalf("%T: %v", cmd, err)
 	}
 }
@@ -109,12 +118,75 @@ func (l runLink) activate() {
 	}
 }
 
-func record(t *testing.T, name string, events ...Result) {
+type history struct {
+	Config Config
+	Steps  []json.RawMessage
+	jitter *uint16
+}
+
+type cacheEntry struct {
+	Key oracle.Key
+	oracle.Entry
+}
+
+// Encode immediately, before a caller can reuse a datagram or route slice.
+// All keys in one history share an interface and VLAN.
+func (l runLink) capture(now uint64, cmd any) (Result, error) {
+	h := l.trace
+	h.jitter = nil
+	got, err := l.Step(l.t.Context(), l.Lifetime, now, cmd)
+	m := l.s.current
+	q := m.inspector
+	event := struct {
+		Now             uint64
+		Kind            string
+		Command         any
+		Jitter          *uint16
+		Invalid         bool
+		Result          Result
+		Clock           uint64
+		Cache           []cacheEntry
+		Detector        oracle.ACD
+		Lease           Lease
+		Retry           uint64
+		Window, Version uint64
+		Used            uint16
+		Leases          []oracle.Lease
+		Slots           []oracle.Slot
+		Queues          []Datagram
+	}{Now: now, Kind: fmt.Sprintf("%T", cmd), Command: cmd, Jitter: h.jitter, Invalid: errors.Is(err, ErrInvalid),
+		Result: got, Clock: m.state.Now, Detector: m.client.detector, Lease: m.client.lease, Retry: m.client.retry,
+		Window: q.Window, Version: q.Version, Used: q.Used}
+	for k, v := range m.state.Cache {
+		event.Cache = append(event.Cache, cacheEntry{k, v})
+	}
+	slices.SortFunc(event.Cache, func(a, b cacheEntry) int { return int(a.Key.IP) - int(b.Key.IP) })
+	for _, v := range q.Leases {
+		event.Leases = append(event.Leases, v)
+	}
+	slices.SortFunc(event.Leases, func(a, b oracle.Lease) int { return int(a.Key.IP) - int(b.Key.IP) })
+	for _, n := range m.neighbors {
+		event.Slots = append(event.Slots, n.slot)
+		event.Queues = append(event.Queues, n.pending)
+	}
+	row, e := json.Marshal(event)
+	if e != nil {
+		l.t.Fatal(e)
+	}
+	h.Steps = append(h.Steps, row)
+	return got, err
+}
+
+func record(t *testing.T, name string, links ...runLink) {
 	t.Helper()
+	var histories []*history
+	for _, l := range links {
+		histories = append(histories, l.trace)
+	}
 	b, err := json.Marshal(struct {
-		Name   string
-		Events []Result
-	}{name, events})
+		Name      string
+		Histories []*history
+	}{name, histories})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,14 +215,14 @@ func TestHostPeers(t *testing.T) {
 		}
 		from.invalid(12001, Resolve{remote, 2, d})
 		reply := to.step(12002, Receive{req.Action.Data}, 6)
-		learned := from.step(12003, Receive{reply.Action.Data}, 0)
+		from.step(12003, Receive{reply.Action.Data}, 0)
 		hit := from.step(12003, Resolve{IP: remote}, 1)
 		if hit.Delivery.Completed != 2 || hit.Action.MAC != mac+1 || !bytes.Equal(hit.Delivery.Packet.IP, packet(local, 17, 2).IP) {
 			t.Fatal(hit)
 		}
 		from.step(12004, Resolve{IP: remote}, 0)
 		from.step(16003, Lookup{remote}, 2)
-		record(t, "peers", req, replaced, reply, learned, hit)
+		record(t, "peers", from, to)
 	}
 }
 
@@ -186,7 +258,7 @@ func TestHostLoss(t *testing.T) {
 	if expired.Address.Lost != local || expired.Address.Decline != nil || !slices.Equal(expired.Cancelled, []Ticket{{remote, 6}}) {
 		t.Fatal(expired)
 	}
-	record(t, "loss", lost, expired)
+	record(t, "loss", l)
 }
 
 func TestHostInspection(t *testing.T) {
@@ -204,11 +276,11 @@ func TestHostInspection(t *testing.T) {
 	l.step(1, Publish{1, table}, 0)
 	l.step(1, Receive{nil}, 3)
 	l.step(1, Receive{frame}, 3)
-	reply := l.step(1000, Receive{frame}, 6)
-	hit := l.step(1999, Resolve{remote, 1, packet(local, 17, 1)}, 1)
+	l.step(1000, Receive{frame}, 6)
+	l.step(1999, Resolve{remote, 1, packet(local, 17, 1)}, 1)
 	l.step(2000, Lookup{remote}, 2)
 	l.step(2000, Static{remote, mac + 1}, 0)
-	miss := l.step(2000, Resolve{remote, 2, packet(local, 17, 1)}, 5)
+	l.step(2000, Resolve{remote, 2, packet(local, 17, 1)}, 5)
 	table[0].Until = 5000
 	l.step(2001, Publish{2, table}, 0)
 	l.step(2001, Lookup{remote}, 1)
@@ -221,7 +293,7 @@ func TestHostInspection(t *testing.T) {
 	if recovered.Delivery.Completed != 2 {
 		t.Fatal(recovered)
 	}
-	record(t, "inspection", reply, hit, miss, recovered)
+	record(t, "inspection", l)
 }
 
 func TestHostLifetime(t *testing.T) {
@@ -273,7 +345,7 @@ func TestHostProxyAndTimeout(t *testing.T) {
 	}
 	out := Link{Interface: 2, Physical: 4, VRF: 3, Subnet: netip.MustParsePrefix("10.0.1.0/24")}
 	p := Proxy{frame, target, 3, netip.MustParsePrefix("10.0.0.0/16"), []Route{{Link: out, Prefix: out.Subnet, Unicast: true}}}
-	reply := l.step(12000, p, 6)
+	l.step(12000, p, 6)
 	p.Routes[0].Physical = 3
 	l.invalid(12000, p)
 	l.step(12000, Lookup{remote}, 2)
@@ -287,7 +359,18 @@ func TestHostProxyAndTimeout(t *testing.T) {
 	if got.Delivery.Completed != 4 || len(got.Delivery.ICMP) == 0 || checksum(got.Delivery.ICMP) != 0 {
 		t.Fatal(got)
 	}
-	record(t, "proxy-timeout", reply, got)
+	l.step(16000, Resolve{remote, 5, packet(0x0a000204, 17, 1)}, 5)
+	p.Routes[0].Physical = 4
+	p.Frame, err = oracle.EncodeFrame(oracle.Packet{Op: 1, SHA: mac + 1, SPA: local, TPA: target}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.step(16001, p, 9)
+	lost := l.step(16002, p, 4)
+	if lost.Address.Lost != local || len(lost.Address.Decline) != 300 || !slices.Equal(lost.Cancelled, []Ticket{{remote, 5}}) {
+		t.Fatal(lost)
+	}
+	record(t, "proxy-timeout", l)
 }
 
 func TestHostBounds(t *testing.T) {

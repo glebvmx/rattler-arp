@@ -85,6 +85,7 @@ type session struct {
 	process *worker.Process
 	cfg     Config
 	current model
+	delay   func() []byte
 }
 
 type model struct {
@@ -118,7 +119,7 @@ func Open(ctx context.Context, path string, cfg Config) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Runtime{&session{gate: make(chan struct{}, 1), process: p, cfg: cfg, current: m}}, nil
+	return &Runtime{&session{gate: make(chan struct{}, 1), process: p, cfg: cfg, current: m, delay: jitter}}, nil
 }
 
 // Step accepts Begin, Renew, Poll, Receive, Resolve, Lookup, Static, Publish
@@ -149,7 +150,7 @@ func (r *Runtime) Step(ctx context.Context, life Lifetime, now uint64, command a
 	// the matching report commits the new slots and transfers ownership.
 	next := s.current
 	next.neighbors = slices.Clone(next.neighbors)
-	req, result, err := next.prepare(s.cfg, now, command)
+	req, result, err := next.prepare(s.cfg, now, command, s.delay)
 	if err != nil {
 		return Result{}, err
 	}
@@ -170,7 +171,7 @@ func (r *Runtime) Step(ctx context.Context, life Lifetime, now uint64, command a
 	return result, nil
 }
 
-func (m *model) prepare(c Config, now uint64, command any) ([]byte, Result, error) {
+func (m *model) prepare(c Config, now uint64, command any, delay func() []byte) ([]byte, Result, error) {
 	e := oracle.Event{Now: now, Key: c.key(c.Local), MAC: c.MAC}
 	var out Result
 	var rule oracle.ProxyRule
@@ -182,12 +183,21 @@ func (m *model) prepare(c Config, now uint64, command any) ([]byte, Result, erro
 		e.Kind = 14
 		m.state, out.Address, err = m.client.Step(m.state, now, nil)
 	} else {
+		// Only a well-formed request for a different address may skip
+		// local receive processing. ACD must see competing claims even
+		// during probing and before any route or target authorization.
+		if p, ok := command.(Proxy); ok && !inspected && len(p.Frame) <= 2048 {
+			frame, decodeErr := oracle.DecodeFrame(p.Frame, c.MAC, c.VLAN)
+			if decodeErr != nil || frame.Op != 1 || frame.SPA == c.Local || frame.TPA == c.Local {
+				command = Receive{Frame: p.Frame}
+			}
+		}
 		switch x := command.(type) {
 		case Begin:
 			if inspected || x.Lease.IP != c.Local || x.Lease.Subnet != c.Subnet {
 				return nil, out, ErrInvalid
 			}
-			e.Kind, e.Data = 11, jitter()
+			e.Kind, e.Data = 11, delay()
 			m.state, out.Address, err = m.client.begin(m.state, now, x.Lease, e.Data)
 		case Renew:
 			if err = m.client.Renew(now, x.Lease); err != nil {
@@ -198,7 +208,7 @@ func (m *model) prepare(c Config, now uint64, command any) ([]byte, Result, erro
 			if inspected || m.client.detector.Phase == 0 {
 				return nil, out, ErrInvalid
 			}
-			e.Kind, e.Data = 12, jitter()
+			e.Kind, e.Data = 12, delay()
 			m.state, out.Address, err = m.client.advance(m.state, now, e.Kind, c.Local, e.Data)
 		case Receive:
 			if len(x.Frame) > 2048 || (!inspected && m.client.detector.Phase == 0) {

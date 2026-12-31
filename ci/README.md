@@ -50,7 +50,7 @@ For [differential replay](../DIFFERENTIAL.md), retain five input histories, deci
 
 For the [standards audit](../CONFORMANCE.md), retain seven endpoint records, all 58 controls and the [host tests](../HOST.md). Compare the 142 prior records and five CLI outputs to v1.3.1. The active-strict ACD response must now equal the permissive reply. The host adds one proxy record. Only the worker pin changes in differential reports. Within v1.3.2 compare all records and CLI outputs without substitutions.
 
-For the [unified runtime](../HOST.md#unified-runtime) retain five runtime records and require the host and SDK race checks. Compare all 143 v1.3.2 records and CLI outputs, substituting only the worker digest in differential output. Within v1.4.0 compare all 148 records and CLI outputs byte for byte.
+For the [unified runtime](../HOST.md#unified-runtime) retain five runtime records with the configuration, commands, deterministic test jitter, verified actions, queues and snapshots of each endpoint. Require the host and SDK race checks. Compare all 143 v1.3.2 records and CLI outputs, substituting only the worker digest in differential output. Within v1.4.0 compare all 148 records and CLI outputs byte for byte.
 
 ## One source archive for v1.4.0
 
