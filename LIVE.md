@@ -2,7 +2,7 @@
 
 [Sample feed](simulator/sample-live.jsonl) · [Go types](simulator/live.go) · [Core SDK](SDK.md) · [Event rules](CORE.md#events) · [Integration roadmap](ROADMAP.md#integration-roadmap-through-v200)
 
-The v1.2.0 receiver checks copies of events and independent decisions as they arrive. It starts the [pinned v1.1.0 worker](ci/stand/proofs.sha256) once per epoch. It exposes no transmit, route, packet-queue or neighbor-write callback. The established owner continues to serve traffic. The stand uses Linux as that owner. A HOP NOS Core producer and live Core acceptance are still outstanding.
+The v1.2.0 receiver checks copies of events and independent decisions as they arrive. It starts the [worker pinned for this release](ci/stand/proofs.sha256) once per epoch. It exposes no transmit, route, packet-queue or neighbor-write callback. The established owner continues to serve traffic. The stand uses Linux as that owner. A HOP NOS Core producer and live Core acceptance are still outstanding.
 
 ## Try the sample
 

@@ -1561,3 +1561,86 @@ pub fn ipv4_step(s: State, e: &Event) -> (State, Action)
     if !ipv4_envelope(e) { return (s, signal(3)); }
     ethernet_step(s, e)
 }
+
+/// Optional admission check in addition to the structural profile codec.
+/// The operator must still authorize the particular assignment and medium.
+pub fn profile_admissible(f: Profile) -> bool
+    ensures { result ≡ specs.profile_admissible f }
+{
+    supported(f) && f.hardware != 65535 && f.protocol >= 1536
+}
+
+fn link_local(ip: u32) -> bool
+    ensures { result ≡ specs.link_local ip }
+{
+    ip >= 2851995648 && ip < 2852061184
+}
+
+/// RFC 3927 section 2.5 changes only the Ethernet destination, never THA.
+pub fn encode_endpoint(p: Packet, vlan: u16) -> Option<Vec<u8>>
+    ensures { result ≡ specs.encode_endpoint p vlan }
+{
+    if !link_local(p.spa) { return encode_frame(p, vlan); }
+    if (vlan >= 4095 && vlan != 65535) || !valid_mac(p.sha) ||
+            (p.op == 2 && !valid_mac(p.tha)) { return None; }
+    match encode(p) {
+        None => None,
+        Some(data) => {
+            let mut header = p;
+            header.op = 1;
+            let f = append_bytes(ether_header(header, vlan), &data);
+            if vlan == 65535 { return Some(append_bytes(f, &[0u8; 18])); }
+            Some(append_bytes(f, &[0u8; 14]))
+        }
+    }
+}
+
+// Only called after acd_input validated the envelope, link, sender and phase.
+// Accept broadcast Link-Local replies addressed to our hardware address.
+fn endpoint_payload(e: &Event) -> Vec<u8>
+    ensures { result ≡ specs.endpoint_payload e.now }
+{
+    let b = &e.payload;
+    if b.len() < 60 { return Vec::new(); }
+    let body = if e.key.vlan == 65535 { &b[14..42] } else { &b[18..46] };
+    match decode(body) {
+        None => Vec::new(),
+        Some(p) => {
+            if p.op == 2 && link_local(p.spa) && p.tha == e.mac &&
+                    read_mac(b, 0) == 281474976710655 { return copied(body); }
+            frame_payload(b, e.mac, e.key.vlan)
+        }
+    }
+}
+
+// A full cache or zero TTL can prevent learning an otherwise permitted
+// request. Never override a conflict or a denial by the binding policy.
+fn endpoint_reply(s: &State, e: &Event, p: Packet, a: Action) -> Action
+    ensures { result ≡ specs.endpoint_reply s.now e.now p a }
+{
+    if a.kind == 3 && p.op == 1 && p.tpa == e.key.ip && p.spa != e.key.ip &&
+            valid_ip(p.spa) && proxy_sender(s, on_link(e.key, p.spa), p.sha) {
+        return answer(e, p);
+    }
+    a
+}
+
+/// Opt-in ACD endpoint. Probe responses are independent of learning.
+/// Retain strict policy for every nonzero sender.
+pub fn endpoint_step(mut s: State, q: Acd, e: &Event) -> (State, (Acd, Action))
+    ensures { result ≡ specs.endpoint_step s q e.now }
+{
+    if e.now < s.now { return (s, (q, signal(3))); }
+    let (next, a) = acd_input(q, e, false);
+    if a.kind != 8 {
+        s.now = e.now;
+        return (s, (next, a));
+    }
+    let input = Event { kind: 6, now: e.now, key: e.key, mac: e.mac, payload: endpoint_payload(e) };
+    let (learned, action) = step(s, &input);
+    let result = match decode(&input.payload) {
+        None => action,
+        Some(p) => endpoint_reply(&learned, e, p, action),
+    };
+    (learned, (next, result))
+}

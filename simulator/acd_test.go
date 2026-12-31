@@ -77,6 +77,16 @@ func readACD(r io.Reader, state oracle.State, q oracle.ACD, action oracle.Action
 
 func replayACD(t *testing.T, worker, name string, initial oracle.ACD, tr Trace, kinds ...uint8) []acdSnapshot {
 	t.Helper()
+	return replayDetector(t, worker, name, initial, tr, false, kinds...)
+}
+
+func replayDetector(t *testing.T, worker, name string, initial oracle.ACD, tr Trace, endpoint bool, kinds ...uint8) []acdSnapshot {
+	keep := name != "" || len(kinds) > 0
+	mode, transition, label := "--acd", oracle.ACDStep, "acd"
+	if endpoint {
+		mode, transition, label = "--endpoint", oracle.EndpointStep, "endpoint"
+	}
+	t.Helper()
 	if err := tr.validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -91,16 +101,16 @@ func replayACD(t *testing.T, worker, name string, initial oracle.ACD, tr Trace, 
 		state.Trusted[b.Key] = b.MAC
 	}
 	var actual []acdSnapshot
-	err := runWorker(t.Context(), worker, []string{"--acd"}, input, func(out io.Reader) error {
+	err := runWorker(t.Context(), worker, []string{mode}, input, func(out io.Reader) error {
 		r := bufio.NewReader(out)
 		for i, e := range tr.Events {
 			var action oracle.Action
-			state, q, action = oracle.ACDStep(state, q, e)
-			got, err := readACD(r, state, q, action, name != "")
+			state, q, action = transition(state, q, e)
+			got, err := readACD(r, state, q, action, keep)
 			if err != nil {
 				return fmt.Errorf("event %d (kind=%d now=%d key=%+v length=%d): %w", i+1, e.Kind, e.Now, e.Key, len(e.Data), err)
 			}
-			if name != "" {
+			if keep {
 				actual = append(actual, got)
 			}
 		}
@@ -114,7 +124,7 @@ func replayACD(t *testing.T, worker, name string, initial oracle.ACD, tr Trace, 
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	if name == "" {
+	if !keep {
 		return nil
 	}
 	if len(kinds) != len(actual) {
@@ -125,6 +135,9 @@ func replayACD(t *testing.T, worker, name string, initial oracle.ACD, tr Trace, 
 			t.Fatalf("%s event %d: got action %d, want %d", name, i+1, actual[i].Action.Kind, kind)
 		}
 	}
+	if name == "" {
+		return actual
+	}
 	record, err := json.Marshal(struct {
 		Case    string
 		Initial oracle.ACD
@@ -134,7 +147,7 @@ func replayACD(t *testing.T, worker, name string, initial oracle.ACD, tr Trace, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("acd-evidence %s", record)
+	t.Logf("%s-evidence %s", label, record)
 	return actual
 }
 

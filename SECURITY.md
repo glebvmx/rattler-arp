@@ -33,7 +33,7 @@ The [index](DESIGN.md#indexed-cache) uses public, predictable key bits. A sender
 
 ## Conflict detection
 
-The detector observes link-local claims before cache admission. An unlisted sender can still trigger a defense or cause loss of an address. A spoofed probe can prevent activation. Strict mode never authorizes a binding for 0.0.0.0 and suppresses replies to those probes. Permissive mode answers a probe for an active address without learning the sender. Neither policy authenticates the claimant. Protect the link and monitor repeated conflicts.
+The detector observes link-local claims before cache admission. An unlisted sender can still trigger a defense or cause loss of an address. A spoofed probe can prevent activation. Legacy strict mode never authorizes a binding for 0.0.0.0 and suppresses replies to those probes. Permissive mode answers a probe for an active address without learning the sender. The optional endpoint also replies to a valid Probe under strict learning and may reply without a free cache slot. This exposes the active address to unlisted probers. Filter and rate limit at ingress. Never feed a denied inspection frame to the endpoint. Neither policy authenticates the claimant. Protect the link and monitor repeated conflicts.
 
 One detector assumes one local MAC on a link. A host with aliases, bridges or multiple local interfaces must account for its own reflected traffic. Enforce host-wide resource limits and supply fresh random delays. Serialize link changes and stop using the address before reconfiguration. Raw packet constructors, cache calls and the resolver cannot enforce this ordering. Treat send failure, clock exhaustion and missing event delivery as reasons to keep a candidate disabled until the adapter recovers safely.
 

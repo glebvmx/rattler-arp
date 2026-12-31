@@ -6,6 +6,10 @@ The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/de7f
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
+## Optional endpoint
+
+The [v1.3.1 inputs](https://github.com/glebvmx/rattler-arp/commit/49a22f24b22b7afa8f434822b43a210286408637) add endpoint and admission contracts, new worker modes and new [digests](ci/stand/proofs.sha256). The [endpoint tests](simulator/endpoint_test.go) additionally check cache pressure, broadcast destination, THA and legacy behavior. The Go and Linux tests supply executable evidence for the [matrix](CONFORMANCE.md). No theorem certifies an RFC as a whole.
+
 ## Live shadow receiver
 
 The [v1.3.0 differential suite](DIFFERENTIAL.md) adds executable checks of comparisons and UDP delivery. The formal inputs and verified worker are unchanged. No theorem covers the capture producer or HOP interoperability.
@@ -77,6 +81,9 @@ Each row below is checked under the assumptions stated here. The final column li
 | P53 | [ipv4_rx](proofs/Cache.antt#L330) shows that an admitted receive has a valid key and MAC, at least 60 bytes, at most 1,518 bytes and at most 1,514 when untagged. | Lower the receive bound to 59. |
 | P54 | [ipv4_closed and ipv4_bad](proofs/Cache.antt#L336) return the unchanged state and action 3 for kinds 4–6, kinds above 9 and every invalid envelope. | Admit raw receive kind 6 in the envelope predicate. |
 | P55 | [ipv4_admitted, ipv4_preserves and ipv4_trace](proofs/Cache.antt#L346) give full equality with the Ethernet transition on admission and lift its cache properties to the public entry point. | Call the payload transition directly after admission. |
+| P56 | [reserved](proofs/Endpoint.antt) excludes hardware 65535 and protocol values below 1536 from admitted profiles. | Exclude 65534 instead of 65535. |
+| P57 | [denied](proofs/Endpoint.antt) leaves the prior action unchanged on a sender policy denial. The fallback contract also fixes the rejection guard. | Apply the fallback to a miss instead of rejection. |
+| P58 | [probe](proofs/Endpoint.antt) gives action 6 for a foreign broadcast Probe at the usable observation branch with strict suppression disabled. The separate [Link-Local contract](src/lib.rt) fixes the address interval. | Exclude the first address of 169.254/16 from the interval. |
 
 For [v1](API.md), the code contracts connect the length check, envelope and entire transition to the [model](specs/Lib.antt#L758). P53 gives necessary length and address conditions. Frame contents still need validation. P55 applies `Preserves` to the **adapted** event. A receive becomes payload event 6, so static protection applies. Rejection or conflict keeps the cache unchanged. Induction over finite event lists preserves unique keys and policy consistency from a well-formed initial state. That induction assumes the supplied state and trace. It says nothing about the provenance of an administrative command, host authorization or resource usage.
 
@@ -173,7 +180,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json`, `ipv4.jsonl`, `sdk.jsonl`, `live.jsonl`, `live-linux.jsonl`, `differential.jsonl`, `differential.log`, `live.log` and `ipv4.log` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `endpoint.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json`, `ipv4.jsonl`, `sdk.jsonl`, `live.jsonl`, `live-linux.jsonl`, `differential.jsonl`, `differential.log`, `live.log` and `ipv4.log` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

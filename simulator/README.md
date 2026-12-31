@@ -127,6 +127,8 @@ go test ./simulator -count=1 -run '^TestACD' -v
 go test ./simulator -run '^$' -fuzz '^FuzzACDWorker$' -fuzztime 30s -parallel 1
 ```
 
+The optional `--endpoint` mode uses the same records with the [endpoint policy](../API.md#optional-endpoint-and-profile-admission). See [paired tests](endpoint_test.go).
+
 In `--acd` mode the local key and MAC follow the trusted bindings. Every
 event uses the same interface, VLAN and MAC. Begin (11) selects a candidate
 IPv4 address. Begin and Poll (12) take two big-endian bytes of jitter from
@@ -154,6 +156,7 @@ go test ./simulator -run '^$' -fuzz '^FuzzProxyWorker$' -fuzztime 30s -parallel 
 
 The fixtures use dedicated binary modes. Keep the ordinary JSON trace format for the original event set. All worker metadata uses little-endian numbers. Network payloads retain their wire order.
 
+- `--admissible` uses the profile records below with the optional admission guard before decoding.
 - `--profile` reads repeated hardware and protocol IDs (u16 each), widths (u8 each), byte count (u32) and raw payload. A zero byte means rejection. On success it returns 1, the opcode byte, four u16-length-prefixed fields and the re-encoded payload. `TestProfilePeers` passes actual output through a wrong-profile rejection and recovery. The Go fixture supplies reply semantics for the opaque addresses. Five `profile-evidence` records capture input, decision and output. This mode has no cache.
 - `--proxy` inserts a VRF (u32), enabled flag, rule VRF (u32), target key, egress (u32), prefix length and unicast flag before each event. Flags and prefix length use one byte each. Only receive event 7 can produce a reply. `TestProxyPeers` replays three requests for 198.51.100.42, first with the rule disabled, then with a different VRF and finally with a matching rule. The client consumes the returned frame and checks the gateway MAC immediately before expiry and a miss at expiry. Six `proxy-evidence` records retain both exchanges including routes, actions and cache snapshots.
 

@@ -33,6 +33,15 @@ func acdDue(now, at, delay uint64) bool {
 // ACDStep consumes a single event with time and caller-supplied jitter in ms.
 // A link reset leaves the cache and the conflict rate limit intact.
 func ACDStep(s State, q ACD, e Event) (State, ACD, Action) {
+	return acdStep(s, q, e, false)
+}
+
+// EndpointStep uses the opt-in active address reply and Link-Local policy.
+func EndpointStep(s State, q ACD, e Event) (State, ACD, Action) {
+	return acdStep(s, q, e, true)
+}
+
+func acdStep(s State, q ACD, e Event, endpoint bool) (State, ACD, Action) {
 	s.Cache = maps.Clone(s.Cache)
 	s.Trusted = maps.Clone(s.Trusted)
 	reject := Action{Kind: actionRejected}
@@ -71,7 +80,7 @@ func ACDStep(s State, q ACD, e Event) (State, ACD, Action) {
 		}
 		q.reset(s.Now)
 	case eventFrameReceive:
-		action = q.observe(&s, e)
+		action = q.observe(&s, e, endpoint)
 	default:
 		return s, q, reject
 	}
@@ -134,7 +143,7 @@ func (q *ACD) conflict(now uint64) Action {
 	return q.broadcast(actionDefend)
 }
 
-func (q *ACD) observe(s *State, e Event) Action {
+func (q *ACD) observe(s *State, e Event, endpoint bool) Action {
 	if q.Phase == 0 || q.Phase > 6 {
 		return Action{Kind: actionRejected}
 	}
@@ -152,10 +161,10 @@ func (q *ACD) observe(s *State, e Event) Action {
 		if q.Phase <= 4 {
 			return q.conflict(s.Now)
 		}
-		if s.Strict {
+		if s.Strict && !endpoint {
 			return Action{Kind: actionRejected}
 		}
-		return e.send(actionSendReply, Packet{Op: arpReply, SHA: q.MAC, SPA: q.Key.IP, THA: p.SHA})
+		return q.reply(e, p, endpoint)
 	}
 	if p.SPA == q.Key.IP && (q.Phase <= 4 || p.SHA != q.MAC) {
 		return q.conflict(s.Now)
@@ -163,6 +172,31 @@ func (q *ACD) observe(s *State, e Event) Action {
 	if q.Phase <= 4 {
 		return Action{}
 	}
-	// Reuse Step's full frame policy after the shared clock and map handling.
+	if endpoint {
+		// Only the Ethernet destination changes in a Link-Local broadcast.
+		if broadcast && p.Op == arpReply && p.SPA>>16 == 0xa9fe && p.THA == q.MAC {
+			e.Kind = eventReceive
+			payload, _ := Encode(p)
+			e.Data = payload[:]
+		}
+		a := s.apply(e)
+		if p.Op == arpRequest && p.TPA == q.Key.IP && p.SPA != q.Key.IP && validIP(p.SPA) {
+			sender := q.Key
+			sender.IP = p.SPA
+			row := s.Cache[sender]
+			if s.permitted(sender, p.SHA) && (!row.Static || row.MAC == p.SHA) {
+				return q.reply(e, p, true)
+			}
+		}
+		return a
+	}
 	return s.apply(e)
+}
+
+func (q ACD) reply(e Event, p Packet, endpoint bool) Action {
+	a := e.send(actionSendReply, Packet{Op: arpReply, SHA: q.MAC, SPA: q.Key.IP, THA: p.SHA, TPA: p.SPA})
+	if endpoint && q.Key.IP>>16 == 0xa9fe && a.Kind == actionSendReply {
+		putMAC(a.Data, broadcastMAC)
+	}
+	return a
 }

@@ -31,10 +31,10 @@ negative_controls() (
     reject P07 allowed 's/if !s.strict {/if s.strict {/'
     reject P08 live 's/now - v.at < ttl/now - v.at <= ttl/'
     reject P09 same_link 's/a.iface == b.iface \&\& a.vlan == b.vlan/a.iface == b.iface/'
-    reject P10 frame_payload 's/b\[18\.\.46\]/b[18..45]/'
+    reject P10 frame_payload '/^pub fn frame_payload(/,/^}/s/b\[18\.\.46\]/b[18..45]/'
     reject P11 encapsulation 's/b\[14\] % 16/b[14] % 8/'
     reject P12 addressed 's/src == p.sha/src != p.sha/'
-    reject P13 encode_frame 's/0u8; 14/0u8; 13/'
+    reject P13 encode_frame '/^pub fn encode_frame(/,/^}/s/0u8; 14/0u8; 13/'
     reject P14 adapt 's/return Event { kind: 6/return Event { kind: 5/'
     reject P15 service 's/q.attempts += 1;/q.attempts = 4;/'
     reject P16 admit 's/if q.pending { q.high }/if q.pending { ticket }/'
@@ -77,5 +77,8 @@ negative_controls() (
     reject P53 ipv4_frame '/^fn ipv4_frame(/,/^}/s/>= 60/>= 59/'
     reject P54 ipv4_envelope '/^fn ipv4_envelope(/,/^}/s/if e.kind == 7 {/if e.kind == 6 { return true; } if e.kind == 7 {/'
     reject P55 ipv4_step '/^pub fn ipv4_step(/,/^}/s/ethernet_step(s, e)/step(s, e)/'
+    reject P56 profile_admissible '/^pub fn profile_admissible(/,/^}/s/!= 65535/!= 65534/'
+    reject P57 endpoint_reply '/^fn endpoint_reply(/,/^}/s/a.kind == 3/a.kind == 2/'
+    reject P58 link_local '/^fn link_local(/,/^}/s/>= 2851995648/> 2851995648/'
 )
 negative_controls

@@ -64,3 +64,9 @@ func DecodeProfile(p Profile, b []byte) (Addresses, error) {
 		TPA: bytes.Clone(target[h:]),
 	}, nil
 }
+
+// Admissible checks the hardware reservations and EtherType range.
+// A true result does not establish an assignment or permission to send.
+func (p Profile) Admissible() bool {
+	return p.valid() && p.Hardware != 0xffff && p.Protocol >= 0x0600
+}
