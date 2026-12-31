@@ -69,6 +69,12 @@ go test -count=1 -v ./... >"$LOG_DIR/tests.log" 2>&1 || {
     exit 1
 }
 if grep -q -- '--- SKIP:' "$LOG_DIR/tests.log"; then exit 1; fi
+for test in HostAdmission HostBounds HostPeers HostLoss HostInspection HostLifetime HostProxyAndTimeout; do
+    grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: runtime-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/runtime.jsonl"
+test "$(wc -l <"$LOG_DIR/runtime.jsonl")" -eq 5
+go test -race -count=1 ./host ./core
 # Exercise the actual streaming worker, including failure and recovery.
 for test in SDKLifetime QueuedCancellation Startup StreamFailures SDKLimits SDKReplay/sample-core SDKReplay/core-linux SDKPeers/untagged SDKPeers/tagged; do
     grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
@@ -199,7 +205,7 @@ test "$(wc -l < "$LOG_DIR/core-linux.jsonl")" -eq 1
 cmp simulator/core-linux.json "$LOG_DIR/core-linux.jsonl"
 grep -Fq 'verified early, broadcast, cold and warm UDP delivery' "$LOG_DIR/linux.log"
 go run ./cmd/arp-shadow -diff <"$LOG_DIR/core-linux.jsonl" >"$LOG_DIR/differential.log"
-grep -Fxq '{"Shadow":true,"Source":"sanitized","CaptureSHA256":"9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc","WorkerSHA256":"9f58f18a2b486ed619ef5bc715a3650e0f0590731f2f57f09939e595a6f42e4d","Compared":6,"Differences":[]}' "$LOG_DIR/differential.log"
+grep -Fxq '{"Shadow":true,"Source":"sanitized","CaptureSHA256":"9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc","WorkerSHA256":"38673b1a4f361a1d3965b87159b760a68eeb22ec5d02f74b4d754272ed2081bf","Compared":6,"Differences":[]}' "$LOG_DIR/differential.log"
 test "$(wc -l < "$LOG_DIR/differential.log")" -eq 1
 sed -n 's/^.*: live-linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/live-linux.jsonl"
 test "$(wc -l < "$LOG_DIR/live-linux.jsonl")" -eq 1
@@ -209,7 +215,7 @@ go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
     go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
 done
-test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 143
+test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 148
 check_pins
 check_proofs
 check_revision

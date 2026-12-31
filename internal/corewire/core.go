@@ -109,7 +109,11 @@ func AppendEvent(b []byte, x oracle.CoreEvent) []byte {
 		b = le.AppendUint32(b, v.IP)
 		b = le.AppendUint64(b, v.MAC)
 	}
-	e := x.Event
+	return AppendTransition(b, x.Event)
+}
+
+func AppendTransition(b []byte, e oracle.Event) []byte {
+	le := binary.LittleEndian
 	b = append(b, e.Kind)
 	b = le.AppendUint64(b, e.Now)
 	b = appendKey(b, e.Key)

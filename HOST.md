@@ -1,8 +1,25 @@
-# Bounded Go host integration
+# Ethernet/IPv4 host runtime
 
 [ARP profile](CONFORMANCE.md) · [Source](host) · [Executable examples](host/queue_test.go) · [Worker comparisons](simulator/host_test.go)
 
-The `host` package is an optional local implementation of host decisions. It consumes Go oracle transitions. The [worker tests](simulator/host_test.go) compare actual detector output and proxy decisions against Rattler. Host scheduling, packet ownership, the route snapshot and DHCP/ICMP bytes have Go tests only. The package neither sends packets nor writes HOP state.
+The `host` package offers a checked session and lower-level Go helpers. Both return decisions for the caller to apply. Neither opens sockets, writes neighbors or changes addresses.
+
+## Unified runtime
+
+Use [host.Open](host/runtime.go) with the absolute path to the [pinned Linux worker](ci/stand/proofs.sha256). The runtime uses the same executable and process protections as the [Core SDK](SDK.md). Each call to `Step(ctx, lifetime, now, command)` advances one link. The caller supplies monotonic milliseconds and commands by value. Keep input slices immutable for the duration of the call. Serialize effects in submission order.
+
+- Set a nonzero generation, interface, unicast MAC, local IPv4, canonical subnet and positive TTL. A VLAN of 65535 means untagged. Configure up to 64 cache rows and 16 distinct directly attached peers. An empty `Ingress` selects locally originated packets. The configuration and peer order stay fixed for the session.
+- With `InspectionLimit == 0`, submit `Begin{Lease: lease}` for the configured IP. Supply an acknowledged renewal with `Renew`. Send `Receive` for local ARP and `Poll{}` for address deadlines. Only an active address can resolve peers or answer an authorized `Proxy` command. Each proxy decision needs the complete current route snapshot and explicit aggregate, physical link and target. Preserve the same session when retrying the same address after loss.
+- A positive `InspectionLimit` selects untrusted DHCP inspection for an already assigned address. The owner performs local address detection and renewal outside this profile. Use `Publish` with an increasing version and up to 64 sorted leases. A newer malformed or oversized snapshot consumes the version and revokes all leases. The budget counts malformed frames too. Both `Lookup` and `Resolve` require a live matching lease even for a static row. This mode rejects proxy, address management and uninspected receive commands.
+- Submit `Static{IP: ip, MAC: mac}` to install a binding or use zero MAC to remove it. Submit a `Resolve` with a ticket and packet as described below. Poll that peer after learning a binding. If `Scheduled` is true, schedule the returned `Deadline`. Use `Poll{}` when `TimerIP` is zero, otherwise `Resolve{IP: result.TimerIP}`. Recheck the deadline after every step, including ties and rejected frames. On a delayed timer use the actual current time.
+- Consume `Result.Action` once. Nested notices and deliveries carry the same decision. A nonzero `Address.Lost` withdraws the local address, flushes cache entries and returns all pending tickets in `Cancelled`. Expiry takes precedence even over a newly submitted ticket. In that case the new packet remains with the caller. An ordinary neighbor conflict leaves the local lease intact.
+- `ErrInvalid` rejects a host command before dispatch. A rejected worker action can still change time, budget or leases. A failed exchange closes the process and returns no proposal. Call `Fence` to recover the last committed pending tickets once. `Close` discards them. Keep generation allocation, single ownership, transmission failures and cross-session cooldowns under external control. There is no durable state.
+
+The [worker](wire/src/main.rt) retains cache, detector, inspector and resolver slots. The [Go verifier](host/stream.go) checks complete mutable state, ticket retirements and output bytes before committing staged queue changes. Go owns packet copies, jitter, route selection, scheduling, ICMP and DHCP payloads. The [peer tests](host/runtime_test.go) exercise both profiles. These tests cover the process boundary. The [Linux adapter](DESIGN.md#linux-sessions) still has its own bounded lifecycle.
+
+## Lower-level Go helpers
+
+The standalone helpers below use the Go oracle directly. The [worker comparisons](simulator/host_test.go) cover detector and proxy output.
 
 ## Ownership and time
 

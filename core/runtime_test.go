@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/glebvmx/rattler-arp/internal/corewire"
+	"github.com/glebvmx/rattler-arp/internal/worker"
 )
 
 func TestStartup(t *testing.T) {
@@ -80,9 +81,10 @@ func TestStreamFailures(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestPipePeer$")
 			cmd.Env = append(os.Environ(), "ARP_TEST_PIPE_PEER="+mode)
-			rt, err := start(t.Context(), cmd, corewire.Config{Ports: []Port{{Interface: 1, Peers: []uint32{1}}}})
+			cfg := corewire.Config{Ports: []Port{{Interface: 1, Peers: []uint32{1}}}}
+			proc, err := worker.Start(t.Context(), cmd, cfg.Header(2))
 			if mode == "handshake" {
-				if err == nil || rt != nil || cmd.ProcessState == nil {
+				if err == nil || proc != nil || cmd.ProcessState == nil {
 					t.Fatal("handshake failure not handled")
 				}
 				return
@@ -90,6 +92,7 @@ func TestStreamFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			rt := newRuntime(proc, cfg)
 			defer rt.Close()
 			if mode == "exit" || mode == "extra" {
 				if rt.Close() == nil {
@@ -133,11 +136,11 @@ func TestQueuedCancellation(t *testing.T) {
 	x := Input{Generation: 1, Revision: 1, Event: Event{Kind: Bind, Key: Key{Interface: 1, IP: 1}, MAC: 2}}
 	_, err = rt.Step(ctx, x)
 	<-rt.s.gate
-	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrClosed) || rt.s.sequence != 0 {
-		t.Fatalf("queue cancellation: %v sequence=%d", err, rt.s.sequence)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrClosed) || rt.s.process.Sequence() != 0 {
+		t.Fatalf("queue cancellation: %v", err)
 	}
 	snap, err := rt.Step(t.Context(), x)
-	if err != nil || !snap.Core.Active || rt.s.sequence != 1 {
+	if err != nil || !snap.Core.Active || rt.s.process.Sequence() != 1 {
 		t.Fatalf("bind after cancellation: %+v %v", snap, err)
 	}
 }
