@@ -12,8 +12,8 @@ Read each verdict within its named profile. PASS means executable evidence for t
 
 | ID | source_review | Requirement and scope | implementation | proof | test | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| W01 | [RFC 826 Packet format](https://www.rfc-editor.org/rfc/rfc826.html) | Read hardware 1 and IPv4 0x0800 in network order. | header | P02 | TestCodecMutations | PASS |
-| W02 | [RFC 826 Packet format](https://www.rfc-editor.org/rfc/rfc826.html) | Require widths 6 and 4 and 28 bytes for the payload codec. | decode | P02 | TestCodecMutations | PASS |
+| W01 | [RFC 826 Packet format](https://www.rfc-editor.org/rfc/rfc826.html) | Read hardware 1 and IPv4 0x0800 in network order. | header | P02 | TestCodecDifferential | PASS |
+| W02 | [RFC 826 Packet format](https://www.rfc-editor.org/rfc/rfc826.html) | Require widths 6 and 4 and 28 bytes for the payload codec. | decode | P02 | TestCodecDifferential | PASS |
 | W03 | [RFC 826 Packet format](https://www.rfc-editor.org/rfc/rfc826.html) | Round-trip all four address fields for Request and Reply. | encode | P01 | TestCodecDifferential | PASS |
 | W04 | [RFC 826 Packet reception](https://www.rfc-editor.org/rfc/rfc826.html) | Reject unsupported operations before cache admission. | operation | P06 | TestEthernetRejected | PASS |
 | W05 | [RFC 826 Packet generation](https://www.rfc-editor.org/rfc/rfc826.html) | Emit a broadcast Request with zero THA for a host-selected target. | request | P13 | TestIPv4Peers | PASS |
@@ -23,10 +23,10 @@ Read each verdict within its named profile. PASS means executable evidence for t
 | W09 | [RFC 826 Packet reception](https://www.rfc-editor.org/rfc/rfc826.html) | A Reply must never elicit another Reply. | answer | P14 | TestEthernetPolicy | PASS |
 | W10 | [RFC 826 Packet reception](https://www.rfc-editor.org/rfc/rfc826.html) | Endpoint can answer an eligible Request without allocating a row. | endpoint_reply | P57 | TestEndpoint | PASS |
 | W11 | [RFC 826 Packet reception](https://www.rfc-editor.org/rfc/rfc826.html) | Legacy detector suppresses a valid reply on failed cache installation. | install | P06 | TestLegacyEndpointLimits | FAIL |
-| W12 | [RFC 826 Packet format](https://www.rfc-editor.org/rfc/rfc826.html) | Profile codec checks configured widths and exact variable length. | decode_profile | P26 | TestProfilePeers | PASS |
+| W12 | [RFC 826 Packet format](https://www.rfc-editor.org/rfc/rfc826.html) | Profile codec checks configured widths and exact variable length. | decode_profile | P26 | TestProfileDifferential | PASS |
 | W13 | [RFC 5494 3](https://www.rfc-editor.org/rfc/rfc5494.html#section-3) | Admission excludes reserved hardware 0 and 65535. Experimental numbers require host opt-in. | profile_admissible | P56 | TestProfileAdmission | PASS |
 | W14 | [RFC 9542 EtherTypes](https://www.rfc-editor.org/rfc/rfc9542.html) | Optional EtherType policy sets a 0x0600 floor. Host checks assignments. | profile_admissible | P56 | TestProfileAdmission | PASS |
-| W15 | [ARP](https://www.iana.org/assignments/arp-parameters/) | Ethernet hardware 1 and operations 1 and 2 only in the stable path. | decode | P01 | TestCodecMutations | PASS |
+| W15 | [ARP](https://www.iana.org/assignments/arp-parameters/) | Ethernet hardware 1 and operations 1 and 2 only in the stable path. | decode | P01 | TestCodecDifferential | PASS |
 | W16 | [ETH](https://www.iana.org/assignments/ieee-802-numbers/) | Check the 0x0806 demultiplexer. IANA marks this list unverified. | encapsulation | P11 | TestEthernetRejected | PASS |
 | L01 | [RFC 894 Frame format](https://www.rfc-editor.org/rfc/rfc894.html) | Use Ethernet II and pad short output to 60 bytes excluding FCS. | encode_frame | P13 | TestEthernetBounds | PASS |
 | L02 | [RFC 1042 LLC](https://www.rfc-editor.org/rfc/rfc1042.html) | LLC/SNAP is outside Ethernet II. | - | - | - | NOT_APPLICABLE |
@@ -37,7 +37,7 @@ Read each verdict within its named profile. PASS means executable evidence for t
 | H02 | [RFC 1122 2.3.2.1](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2.1) | Space retransmissions by at least one second per persistent resolver slot. | service | P18 | TestResolverPeers | PASS |
 | H03 | [RFC 1122 2.3.2.2](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2.2) | Retain the newest ticket. Host must queue the actual packet. | admit | P16 | TestResolverPeers | PARTIAL |
 | H04 | [RFC 1122 2.4](https://www.rfc-editor.org/rfc/rfc1122.html#section-2.4) | Return results to the caller. Host supplies packet queue and link indications. | ipv4_step | P55 | TestIPv4Transcript | PARTIAL |
-| H05 | [RFC 1812 3.3.2](https://www.rfc-editor.org/rfc/rfc1812.html#section-3.3.2) | Do not complete as unreachable on an initial miss. Wait for retry exhaustion. | service | P15 | TestRouterResolution | PASS |
+| H05 | [RFC 1812 3.3.2](https://www.rfc-editor.org/rfc/rfc1812.html#section-3.3.2) | Wait for retry exhaustion on a miss unless the clock has reached its terminal value (2^64 − 1). | service | P15 | TestRouterResolution | PASS |
 | H06 | [RFC 1812 3.3.2](https://www.rfc-editor.org/rfc/rfc1812.html#section-3.3.2) | Reject multicast and broadcast sender MACs in ARP replies. | valid_mac | P12 | TestRouterResolution | PASS |
 | H07 | [RFC 1812 3.3.2](https://www.rfc-editor.org/rfc/rfc1812.html#section-3.3.2) | The host owns ICMP and forwarding decisions after timeout. | service | P16 | TestResolverPeers | PARTIAL |
 | A01 | [RFC 5227 2.1](https://www.rfc-editor.org/rfc/rfc5227.html#section-2.1) | Wait before probing. The host must supply uniform jitter and schedule polls. | acd_timer | P20 | TestACDPeers | PARTIAL |

@@ -60,7 +60,7 @@ The table identifies inputs by their matching Git files. The initial runs used a
 | Worker and verdict | `7df484d15443810f7be382bec8400e8603a6b0798651aa694c167e9b6ed92fb6` |
 | 19 IPv4 JSON lines in test order, each terminated by LF | `727ed6616822ae420483a1826e235cb50c9d9ee7ad887df898de9d1825e3f94f` |
 
-Follow the [stand procedure](ci/README.md) with the retained outputs. The [stand check](ci/stand/check.sh) binds the receipt to one Git commit and the manifest digest. The release gates require all 58 negative controls, the worker suite, isolated Linux tests and 124 replay records across all profiles. The 19 new records supplement the 105 from v0.9.1. Compare those records byte for byte across candidate, merge and source archive.
+Follow the [stand procedure](ci/README.md) with the retained outputs. The [stand check](ci/stand/check.sh) binds the receipt to one Git commit and the manifest digest. The v1.0.0 release gates required all 55 negative controls, the worker suite, isolated Linux tests and 124 replay records across all profiles. The 19 new records supplement the 105 from v0.9.1. Compare those records byte for byte across candidate, merge and source archive.
 
 [PR candidate 36c962b](https://github.com/glebvmx/rattler-arp/commit/36c962b67d9626b889377ba84b0c83643f8168b3) passed [CI](https://github.com/glebvmx/rattler-arp/actions/runs/52844191551) and its stand check on 2026-12-30 UTC. All 55 mutations failed at the expected obligations. The 105 earlier records matched v0.9.1 byte for byte. The [combined digest](ci/README.md#archive-comparison) for the 124 records and three CLI outputs was `136ecc716f7ff0b7ab4a8042badb773ddb798898fe934cca9e4def1f8c2fafe8`.
 
