@@ -68,7 +68,7 @@ The host strips preamble, SFD and FCS before supplying bytes. It validates the F
 | Untagged | 60–1514 | EtherType 0x0806 and expected VLAN 65535 | [14, 42) |
 | Single tag | 60–1518 | TPID 0x8100, VID 0–4094 equal to expected VLAN, inner type 0x0806 | [18, 46) |
 
-Ingress ignores PCP and DEI. VID 0 is a priority tag. Reserved VID 4095, service tags and stacked tags fail. Padding after the 28-byte message is opaque. Source MAC must be a nonzero individual address equal to ARP SHA. A destination must be local or broadcast. For a unicast reply require the local MAC in THA. For a broadcast reply require equal SPA and TPA. The payload rules still apply, including rejection of a zero sender IP for learning.
+Ingress ignores PCP and DEI. VID 0 is a priority tag. Reserved VID 4095, service tags and stacked tags fail. Padding after the 28-byte message is opaque. Source MAC must be a nonzero individual address equal to ARP SHA. A destination must be local or broadcast. For a unicast reply require the local MAC in THA. For a broadcast reply require equal SPA and TPA or a Link-Local SPA and local THA. The payload rules still apply, including rejection of a zero sender IP for learning.
 
 The lower-level `ethernet_step` accepts the events below with the local key and MAC. [V1](API.md#canonical-events) first checks canonical fields, including an empty payload on event 9.
 
@@ -78,7 +78,7 @@ The lower-level `ethernet_step` accepts the events below with the local key and 
 | 8 | FrameRequest | Four network-order target IP octets | Request |
 | 9 | FrameAnnounce | Ignored | Announce |
 
-The adapter preserves time, key and MAC. Rejected frames go through the same clock and rejection rules as invalid ARP payloads. Pass any returned packet to `encode_frame` with the same configured VLAN. It broadcasts requests, unicasts replies to THA and generates a 60-byte buffer with zero PCP, DEI and padding. It never echoes untrusted trailing bytes. The worker returns the encoded frame for events 7–9. Existing payload events retain their original wire format.
+The adapter preserves time, key and MAC. Rejected frames go through the same clock and rejection rules as invalid ARP payloads. Pass any returned packet to `encode_frame` with the same configured VLAN. It broadcasts requests and Link-Local replies, unicasts other replies to THA and generates a 60-byte buffer with zero PCP, DEI and padding. It never echoes untrusted trailing bytes. The worker returns the encoded frame for events 7–9. Existing payload events retain their original wire format.
 
 ## State and transition rules
 
@@ -154,7 +154,7 @@ During phases 1–4 a claim with SPA equal to the candidate or a foreign broadca
 
 The conflict count saturates at ten. From the tenth conflict, delay Begin until 60,000 ms after the most recent conflict, accepted Begin or first probe transmission. Recording the actual first probe prevents a shorter interval when the next candidate has less jitter or the previous poll ran late. Retain the detector across candidate changes. A new link generation needs host coordination for identity and rate limits.
 
-Observation accepts structurally valid local or broadcast frames with the matching VLAN and source MAC, even if the ARP reply target would fail ordinary admission. It can report a conflict under either policy. Only ordinary nonzero traffic in phases 5 and 6 can reach the existing Ethernet learning path. The internal dispatch code 8 stays inside the core. A probe with SPA zero never updates the cache. An active address answers a foreign probe with a unicast reply to the probing MAC and TPA zero in permissive mode. Strict mode rejects such probes since no zero-sender binding is authorized. This is a deliberate restriction relative to §2.5. The ordinary cache path still requires room and a nonzero dynamic TTL when learning a new sender.
+Observation accepts structurally valid local or broadcast frames with the matching VLAN and source MAC, even if the ARP reply target would fail ordinary admission. It can report a conflict under either policy. Only ordinary nonzero traffic in phases 5 and 6 can reach the existing Ethernet learning path. The internal dispatch code 8 stays inside the core. A probe with SPA zero never updates the cache. An active address answers a valid foreign Probe under both policies with TPA zero and the probing MAC in THA. Nonzero senders require policy admission. A permitted Request can elicit an ACD reply even if capacity or TTL prevents learning. Direct cache operations keep their original behavior.
 
 ## Proxy ARP
 

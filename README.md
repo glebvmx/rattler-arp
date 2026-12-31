@@ -4,6 +4,8 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
+**v1.3.2 · [Host decisions](HOST.md).** The default ACD detector now answers valid Probes under strict learning and can answer permitted Requests even when insertion fails. Both encoders broadcast Link-Local replies. Review the [migration notes](API.md#optional-endpoint-and-profile-admission) and update the SDK and worker together.
+
 **v1.3.1 · [Standards audit](CONFORMANCE.md).** The optional endpoint can answer Probes and eligible Requests under cache pressure. It supports Link-Local broadcast replies. See [profile admission and migration](API.md#optional-endpoint-and-profile-admission) and use the matching worker with the SDK.
 
 **v1.3.0 · [Differential replay](DIFFERENTIAL.md).** Run `arp-shadow -diff` on a version 1 capture. The report identifies the input and worker by digest and lists differing decision fields for each event. Five offline histories cover renewal, loss, retries, timeout, VRF moves and policy changes.
@@ -30,7 +32,7 @@ A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) de
 
 A request from 192.0.2.2 arrives on interface 1, VLAN 10, at 100 ms. The target is local. With a matching trusted MAC and a 30 ms TTL the core returns a reply. A lookup hits at 129 ms and misses at 130 ms even if no timer has fired. A lookup on VLAN 20 misses throughout. See the [checked witness](proofs/Cache.antt) and [receive rules](DESIGN.md).
 
-In strict mode, learning, replies to incoming requests, static installation and lookup hits require an exact IP/MAC pair on that interface and VLAN. Rejecting a packet leaves the cache intact. A sender can still copy an allowed pair. [ARP provides no authentication](SECURITY.md).
+In strict mode, learning, replies to nonzero senders, static installation and lookup hits require an exact IP/MAC pair on that interface and VLAN. Rejecting a packet leaves the cache intact. A sender can still copy an allowed pair. [ARP provides no authentication](SECURITY.md).
 
 ## Try the Go reference
 
@@ -61,7 +63,7 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "1.3.1")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "1.3.2")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - [`ipv4_step(State, &Event) -> (State, Action)`](API.md#canonical-events) is the stable transition for frames, lookups and administration. The remaining entry points include lower-level operations and optional profiles.
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.

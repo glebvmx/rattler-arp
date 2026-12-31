@@ -78,7 +78,7 @@ tag (TPID 0x8100). The VID must match the local VLAN. VLAN 0 is a priority
 tag and 65535 denotes an untagged interface. The destination must be local
 or broadcast and the source must be a nonzero unicast address matching
 ARP SHA. A unicast reply must target the local MAC in THA. Broadcast
-replies require equal sender and target IPv4 addresses.
+replies require equal sender and target IPv4 addresses or a Link-Local sender IP and local THA.
 
 `TestEthernetWorkerOutput` checks that replay compares even the last byte of
 frame padding. `FuzzEthernet` varies the input, policy and VLAN and checks
@@ -158,7 +158,7 @@ The fixtures use dedicated binary modes. Keep the ordinary JSON trace format for
 
 - `--admissible` uses the profile records below with the optional admission guard before decoding.
 - `--profile` reads repeated hardware and protocol IDs (u16 each), widths (u8 each), byte count (u32) and raw payload. A zero byte means rejection. On success it returns 1, the opcode byte, four u16-length-prefixed fields and the re-encoded payload. `TestProfilePeers` passes actual output through a wrong-profile rejection and recovery. The Go fixture supplies reply semantics for the opaque addresses. Five `profile-evidence` records capture input, decision and output. This mode has no cache.
-- `--proxy` inserts a VRF (u32), enabled flag, rule VRF (u32), target key, egress (u32), prefix length and unicast flag before each event. Flags and prefix length use one byte each. Only receive event 7 can produce a reply. `TestProxyPeers` replays three requests for 198.51.100.42, first with the rule disabled, then with a different VRF and finally with a matching rule. The client consumes the returned frame and checks the gateway MAC immediately before expiry and a miss at expiry. Six `proxy-evidence` records retain both exchanges including routes, actions and cache snapshots.
+- `--proxy` inserts a VRF (u32), enabled flag, rule VRF (u32), target key, egress (u32), prefix length and unicast flag before each event. Flags and prefix length use one byte each. Only receive event 7 can produce a reply. `TestProxyPeers` replays three requests for 198.51.100.42, first with the rule disabled, then with a different VRF and finally with a matching rule. The client consumes the returned frame and checks the gateway MAC immediately before expiry and a miss at expiry. Seven `proxy-evidence` records retain both exchanges and the host route test including routes, actions and cache snapshots.
 
 ## Dynamic ARP Inspection
 

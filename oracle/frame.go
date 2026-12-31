@@ -16,7 +16,7 @@ var errFrame = errors.New("invalid Ethernet II ARP frame")
 
 func validVLAN(vlan uint16) bool { return vlan < 4095 || vlan == untagged }
 
-// EncodeFrame broadcasts requests and unicasts replies to THA. The result is
+// EncodeFrame broadcasts requests and Link-Local replies. The result is
 // 60 bytes with zero padding, no FCS and, for a single tag, zero PCP and DEI.
 func EncodeFrame(p Packet, vlan uint16) ([]byte, error) {
 	if !validVLAN(vlan) || !validMAC(p.SHA) {
@@ -27,7 +27,9 @@ func EncodeFrame(p Packet, vlan uint16) ([]byte, error) {
 		if !validMAC(p.THA) {
 			return nil, errFrame
 		}
-		dst = p.THA
+		if p.SPA>>16 != 0xa9fe {
+			dst = p.THA
+		}
 	}
 	payload, err := Encode(p)
 	if err != nil {
@@ -82,7 +84,7 @@ func DecodeFrame(data []byte, localMAC uint64, vlan uint16) (Packet, error) {
 		return Packet{}, err
 	}
 	if p.Op == arpReply {
-		if (!broadcast && p.THA != localMAC) || (broadcast && p.SPA != p.TPA) {
+		if (!broadcast && p.THA != localMAC) || (broadcast && p.SPA != p.TPA && !(p.SPA>>16 == 0xa9fe && p.THA == localMAC)) {
 			return Packet{}, errFrame
 		}
 	}

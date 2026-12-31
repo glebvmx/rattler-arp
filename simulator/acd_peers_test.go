@@ -82,10 +82,10 @@ func TestACDPeers(t *testing.T) {
 		// The first announcement already permits use of the address.
 		events := append(acdStartup(a)[:5], acdFrame(a, 4001, probe))
 		active := run(t, "active-permissive", a, false, events, 0, 5, 5, 5, 7, 6)
-		strict := run(t, "active-strict", a, true, events, 0, 5, 5, 5, 7, 3)
+		strict := run(t, "active-strict", a, true, events, 0, 5, 5, 5, 7, 6)
 		reply := active[5].Action.Data
 		p, err := oracle.Decode(reply[14:42])
-		if err != nil || p.Op != 2 || p.TPA != 0 || p.THA != b.MAC || len(active[5].Cache)+len(strict[5].Cache) != 0 {
+		if err != nil || !bytes.Equal(strict[5].Action.Data, reply) || p.Op != 2 || p.TPA != 0 || p.THA != b.MAC || len(active[5].Cache)+len(strict[5].Cache) != 0 {
 			t.Fatal("unexpected response to a zero sender address")
 		}
 		run(t, "probe-reply-loss", b, false, append(acdStartup(b)[:2], acdFrame(b, 4002, reply)), 0, 5, 4)

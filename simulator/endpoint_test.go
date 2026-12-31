@@ -78,8 +78,8 @@ func TestEndpoint(t *testing.T) {
 	}
 }
 
-// Confirm the old v1 behavior independently of the new opt-in mode.
-func TestLegacyEndpointLimits(t *testing.T) {
+// Exercise the original detector entry point independently of --endpoint.
+func TestDefaultEndpoint(t *testing.T) {
 	q := acdNode(1, 100)
 	ll := q
 	ll.Key.IP = 0xa9fe0101
@@ -89,7 +89,7 @@ func TestLegacyEndpointLimits(t *testing.T) {
 	}
 	events := append(acdStartup(ll)[:5], acdFrame(ll, 4001, request))
 	reply := replayACD(t, workerPath(t), "", ll, Trace{TTL: 1, Capacity: 1, Events: events}, 0, 5, 5, 5, 7, 6)[5].Action
-	if !bytes.Equal(reply.Data[:6], request[6:12]) {
+	if !bytes.Equal(reply.Data[:6], bytes.Repeat([]byte{255}, 6)) || !bytes.Equal(reply.Data[36:42], request[6:12]) {
 		t.Fatal(reply)
 	}
 	for _, tr := range []Trace{{TTL: 100}, {Capacity: 1}, {TTL: 100, Capacity: 1}} {
@@ -99,7 +99,7 @@ func TestLegacyEndpointLimits(t *testing.T) {
 			tr.Events = append(tr.Events, acdFrame(q, 4002, incomingFrame(1, 3, 100)))
 			kinds = append(kinds, 6)
 		}
-		replayACD(t, workerPath(t), "", q, tr, append(kinds, 3)...)
+		replayACD(t, workerPath(t), "", q, tr, append(kinds, 6)...)
 	}
 }
 

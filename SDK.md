@@ -6,7 +6,7 @@ Use `github.com/glebvmx/rattler-arp/core` to evaluate ARP events one at a time. 
 
 ## Start a session
 
-Use the v1.3.1 Go sources and matching Linux x86-64 worker. The new optional modes change the executable digest. Upgrade the SDK and worker together. Core stream semantics are unchanged and do not enable the endpoint profile. The source archive omits executables. Obtain the retained worker from the [verified checkout](PROOFS.md#reproduce-the-checks), check the [manifest](ci/stand/proofs.sha256) and set `ARP_WORKER` to its absolute path for the example and tests. Use an immutable regular executable on a trusted filesystem with procfs mounted. The SDK takes the path explicitly. It hashes the opened file, checks `core.WorkerSHA256` and executes that descriptor with an empty environment.
+Use the v1.3.2 Go sources and matching Linux x86-64 worker. The updated detector and frame encoder change the executable digest. Upgrade the SDK and worker together. Core does not drive ACD. The common frame encoder now broadcasts Link-Local replies. The source archive omits executables. Obtain the retained worker from the [verified checkout](PROOFS.md#reproduce-the-checks), check the [manifest](ci/stand/proofs.sha256) and set `ARP_WORKER` to its absolute path for the example and tests. Use an immutable regular executable on a trusted filesystem with procfs mounted. The SDK takes the path explicitly. It hashes the opened file, checks `core.WorkerSHA256` and executes that descriptor with an empty environment.
 
 ```go
 rt, err := core.Open(ctx, workerPath, core.Config{
