@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/glebvmx/rattler-arp/simulator"
 )
@@ -23,6 +24,8 @@ func main() {
 	}
 	compare := run
 	if *live {
+		// Let a broken stdout return EPIPE so CompareLive can close the worker.
+		signal.Ignore(syscall.SIGPIPE)
 		compare = runLive
 	}
 	code, err := compare(context.Background(), *worker, os.Stdin, os.Stdout)

@@ -76,7 +76,7 @@ done
 sed -n 's/^.*: sdk-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/sdk.jsonl"
 test "$(wc -l < "$LOG_DIR/sdk.jsonl")" -eq 4
 # Compare the incremental CLI against the exact stream verified by the tests.
-for test in LiveFeed LiveDifferences LiveRecovery LiveInvalid LiveShape LiveCancellation LiveDisconnect LivePortOrder; do
+for test in LiveFeed LiveDifferences LiveRecovery LiveInvalid LiveShape LiveCancellation LiveDisconnect LiveBrokenPipe LivePortOrder; do
     grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
 done
 sed -n 's/^.*: live-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/live.jsonl"
