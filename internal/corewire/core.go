@@ -1,0 +1,244 @@
+// Package corewire shares the bounded Core codec and independent per-port
+// verifier between batch replay and the incremental SDK.
+package corewire
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/glebvmx/rattler-arp/oracle"
+)
+
+type Config struct {
+	TTL      uint64
+	Capacity uint32
+	Ports    []oracle.CorePort
+}
+
+type CoreRow struct {
+	Key     oracle.Key
+	MAC, At uint64
+	Static  bool
+}
+
+// CoreSnapshot contains the worker's report for the addressed port.
+// Cache rows retain worker order. Cancelled tickets follow the peer list.
+type CoreSnapshot struct {
+	Port    uint16
+	Now     uint64
+	Core    oracle.Core
+	Strict  bool
+	Trusted []CoreRow
+	Cache   []CoreRow
+	Result  oracle.CoreResult
+}
+
+func (t Config) Validate() error {
+	if t.Capacity > 64 || len(t.Ports) < 1 || len(t.Ports) > 32 {
+		return fmt.Errorf("invalid capacity %d or port count %d", t.Capacity, len(t.Ports))
+	}
+	type link struct {
+		vrf, iface uint32
+		vlan       uint16
+	}
+	ports := make(map[link]bool)
+	for i, p := range t.Ports {
+		k := link{p.VRF, p.Interface, p.VLAN}
+		if ports[k] || p.Interface == 0 || (p.VLAN > 4094 && p.VLAN != 65535) || len(p.Peers) < 1 || len(p.Peers) > 16 {
+			return fmt.Errorf("invalid or duplicate port %d", i)
+		}
+		ports[k] = true
+		for j, ip := range p.Peers {
+			if ip == 0 || ip >= 0xe0000000 || slices.Contains(p.Peers[:j], ip) {
+				return fmt.Errorf("invalid or duplicate peer %d on port %d", j, i)
+			}
+		}
+	}
+	return nil
+}
+
+func ValidateEvent(x oracle.CoreEvent, portCount int) error {
+	if int(x.Port) >= portCount || len(x.Event.Data) > 2048 || len(x.Trusted) > 64 {
+		return fmt.Errorf("invalid port or size")
+	}
+	if x.Event.Kind != oracle.CoreBind && x.Event.Kind != oracle.CoreUpdate && (x.Strict || len(x.Trusted) != 0) {
+		return fmt.Errorf("unexpected policy")
+	}
+	seen := make(map[uint32]bool, len(x.Trusted))
+	for j, b := range x.Trusted {
+		if seen[b.IP] || b.IP == 0 || b.IP >= 0xe0000000 || b.MAC == 0 || b.MAC >= 1<<48 || b.MAC&(1<<40) != 0 {
+			return fmt.Errorf("invalid or duplicate binding %d", j)
+		}
+		seen[b.IP] = true
+	}
+	return nil
+}
+
+func (t Config) Header(version byte) []byte {
+	le := binary.LittleEndian
+	b := le.AppendUint64([]byte{version}, t.TTL)
+	b = le.AppendUint32(b, t.Capacity)
+	b = le.AppendUint16(b, uint16(len(t.Ports)))
+	for _, p := range t.Ports {
+		b = le.AppendUint32(b, p.VRF)
+		b = le.AppendUint32(b, p.Interface)
+		b = le.AppendUint16(b, p.VLAN)
+		b = append(b, byte(len(p.Peers)))
+		for _, ip := range p.Peers {
+			b = le.AppendUint32(b, ip)
+		}
+	}
+	return b
+}
+
+func AppendEvent(b []byte, x oracle.CoreEvent) []byte {
+	le := binary.LittleEndian
+	b = le.AppendUint16(b, x.Port)
+	b = le.AppendUint32(b, x.VRF)
+	b = le.AppendUint64(b, x.Generation)
+	b = le.AppendUint64(b, x.Revision)
+	var strict byte
+	if x.Strict {
+		strict = 1
+	}
+	b = append(b, strict, byte(len(x.Trusted)))
+	for _, v := range x.Trusted {
+		b = le.AppendUint32(b, v.IP)
+		b = le.AppendUint64(b, v.MAC)
+	}
+	e := x.Event
+	b = append(b, e.Kind)
+	b = le.AppendUint64(b, e.Now)
+	b = appendKey(b, e.Key)
+	b = le.AppendUint64(b, e.MAC)
+	b = le.AppendUint32(b, uint32(len(e.Data)))
+	b = append(b, e.Data...)
+	return b
+}
+
+func appendKey(dst []byte, k oracle.Key) []byte {
+	dst = binary.LittleEndian.AppendUint32(dst, k.Interface)
+	dst = binary.LittleEndian.AppendUint16(dst, k.VLAN)
+	return binary.LittleEndian.AppendUint32(dst, k.IP)
+}
+
+type PortState struct {
+	state   oracle.State
+	core    oracle.Core
+	trusted []oracle.CoreBinding
+}
+
+func (t Config) NewStates() []PortState {
+	ports := make([]PortState, len(t.Ports))
+	for i, p := range t.Ports {
+		ports[i].state = oracle.State{TTL: t.TTL, Capacity: t.Capacity}
+		ports[i].core = oracle.NewCore(p)
+	}
+	return ports
+}
+
+// Read advances the oracle. A failed comparison is terminal for this stream.
+func (p *PortState) Read(r io.Reader, x oracle.CoreEvent) (CoreSnapshot, error) {
+	var want oracle.CoreResult
+	p.state, p.core, want = oracle.CoreStep(p.state, p.core, x)
+	// Keep the publication order separately from the Go map.
+	if !p.core.Active {
+		p.trusted = nil
+	} else if (x.Event.Kind == oracle.CoreBind || x.Event.Kind == oracle.CoreUpdate) && want.Action.Kind == 0 {
+		p.trusted = slices.Clone(x.Trusted)
+	}
+	var got CoreSnapshot
+	if err := got.read(r, x.Port, p.state, p.core, p.trusted, want); err != nil {
+		return CoreSnapshot{}, err
+	}
+	return got, nil
+}
+
+func (got *CoreSnapshot) read(r io.Reader, port uint16, s oracle.State, q oracle.Core, trusted []oracle.CoreBinding, want oracle.CoreResult) error {
+	le := binary.LittleEndian
+	var h struct {
+		Port                 uint16
+		VRF                  uint32
+		Generation, Revision uint64
+		Active               uint8
+		Local                oracle.Key
+		MAC                  uint64
+		Strict, Count        uint8
+	}
+	if err := binary.Read(r, le, &h); err != nil {
+		return fmt.Errorf("core header: %w", err)
+	}
+	if h.Port != port || h.VRF != q.VRF || h.Generation != q.Generation || h.Revision != q.Revision ||
+		h.Active > 1 || (h.Active == 1) != q.Active || h.Local != q.Local || h.MAC != q.MAC ||
+		h.Strict > 1 || (h.Strict == 1) != s.Strict || int(h.Count) != len(s.Trusted) || len(trusted) != len(s.Trusted) {
+		return fmt.Errorf("unexpected core header %+v", h)
+	}
+	got.Port, got.Strict = h.Port, h.Strict == 1
+	got.Core = oracle.Core{VRF: h.VRF, Generation: h.Generation, Revision: h.Revision, Active: h.Active == 1, Local: h.Local, MAC: h.MAC}
+	got.Trusted = make([]CoreRow, len(trusted))
+	for i, b := range trusted {
+		var raw struct {
+			Key     oracle.Key
+			MAC, At uint64
+			Static  uint8
+		}
+		if err := binary.Read(r, le, &raw); err != nil {
+			return fmt.Errorf("trusted row %d: %w", i, err)
+		}
+		wantKey := q.Local
+		wantKey.IP = b.IP
+		if raw.Key != wantKey || raw.MAC != b.MAC || s.Trusted[raw.Key] != b.MAC || raw.At != 0 || raw.Static != 1 {
+			return fmt.Errorf("unexpected binding %d: %+v", i, raw)
+		}
+		got.Trusted[i] = CoreRow{Key: raw.Key, MAC: raw.MAC, At: raw.At, Static: true}
+	}
+	var count uint8
+	if err := binary.Read(r, le, &count); err != nil {
+		return fmt.Errorf("slot count: %w", err)
+	}
+	if int(count) != len(q.Slots) || len(want.Cancelled) != len(q.Slots) {
+		return fmt.Errorf("unexpected slot count %d", count)
+	}
+	got.Core.Slots = make([]oracle.Slot, len(q.Slots))
+	got.Result.Cancelled = make([]uint64, len(q.Slots))
+	for i, slot := range q.Slots {
+		var raw struct {
+			Key                     oracle.Key
+			High                    uint64
+			Pending, Attempts, Sent uint8
+			At, Cancelled           uint64
+		}
+		if err := binary.Read(r, le, &raw); err != nil {
+			return fmt.Errorf("slot %d: %w", i, err)
+		}
+		got.Core.Slots[i] = oracle.Slot{Key: raw.Key, High: raw.High, Pending: raw.Pending == 1, Attempts: raw.Attempts, Sent: raw.Sent == 1, At: raw.At}
+		got.Result.Cancelled[i] = raw.Cancelled
+		if raw.Pending > 1 || raw.Sent > 1 || got.Core.Slots[i] != slot || raw.Cancelled != want.Cancelled[i] {
+			return fmt.Errorf("unexpected slot %d: %+v", i, raw)
+		}
+	}
+	var ids [2]uint64
+	if err := binary.Read(r, le, &ids); err != nil {
+		return fmt.Errorf("ticket retirements: %w", err)
+	}
+	got.Result.Replaced, got.Result.Completed = ids[0], ids[1]
+	if ids[0] != want.Replaced || ids[1] != want.Completed {
+		return fmt.Errorf("unexpected replaced and completed tickets %v", ids)
+	}
+	// compareStep checks every length, value and boolean before decoding.
+	var report bytes.Buffer
+	if _, err := ReadStep(io.TeeReader(r, &report), s, want.Action, make(map[oracle.Key]bool)); err != nil {
+		return err
+	}
+	header := report.Next(21)
+	got.Now = le.Uint64(header)
+	got.Result.Action = oracle.Action{Kind: header[8], MAC: le.Uint64(header[9:])}
+	if n := le.Uint32(header[17:]); n != 0 {
+		got.Result.Action.Data = bytes.Clone(report.Next(int(n)))
+	}
+	got.Cache = make([]CoreRow, le.Uint32(report.Next(4)))
+	return binary.Read(&report, le, got.Cache)
+}

@@ -2,6 +2,8 @@
 
 [API](API.md) · [RFC applicability](CONFORMANCE.md) · [Formal record](PROOFS.md) · [Stand procedure](ci/README.md)
 
+The review and hashes below describe v1.0.0. For v1.1.0 use the [streaming record](PROOFS.md#core-streaming-runtime), [current pins](ci/stand/proofs.sha256) and [SDK procedure](ci/README.md). The earlier worker digest does not identify the streaming executable.
+
 ## Independent source review
 
 A second, read-only reviewer (Codex Duo with OpenAI) inspected the [implementation diff](https://github.com/glebvmx/rattler-arp/compare/f00cf0a32f7324e5e030bff1f61a915fbd56cf78...702d446df5d9f0e4b84dff23a20b7f655fa71378) from v0.9.1 through `702d446df5d9f0e4b84dff23a20b7f655fa71378`. The Rattler and AnTT inputs are in [de7fbb8](https://github.com/glebvmx/rattler-arp/commit/de7fbb8e204c9bdd4ba08ca49137b237c6846c60). The reviewer checked admission, time, proof scope, oracle independence, transcript validation, transfer of worker frames between peers and packaging controls. The reviewer read Git sources and did not execute the tests. This is an independent code review within the project, with no external laboratory or security certification.

@@ -1,4 +1,4 @@
-//! Local batch protocol. All time in the core comes from Event, never from this driver.
+//! Local batch and Core stream protocols. All time in the core comes from Event, never from this driver.
 #![dialect(Rust)]
 
 use arp::{acd_step, Acd, resolve, Slot, Action, Entry, Event, Key, State, decode, encode, encode_frame, ethernet_step, lookup, step};
@@ -385,7 +385,8 @@ fn main() {
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
     else if args.len() == 2 && args[1] == "--scale" { scale(); }
-    else if args.len() == 2 && args[1] == "--core" { replay_core(); }
+    else if args.len() == 2 && args[1] == "--core" { replay_core(false); }
+    else if args.len() == 2 && args[1] == "--core-stream" { replay_core(true); }
     else if args.len() == 2 && args[1] == "--indexed" { replay("--indexed"); }
     else { std::process::exit(2); }
 }
@@ -501,10 +502,34 @@ fn put_key(out: &mut Vec<u8>, k: Key) {
     out.extend_from_slice(&k.ip.to_le_bytes());
 }
 
-fn replay_core() {
-    let b = input_bytes();
+// Stream v2 separates the configuration and each event. A zero length
+// terminates the session. No input length controls an unbounded allocation.
+fn core_input() -> Vec<u8> {
+    let mut input = io::stdin();
+    let mut size = [0u8; 4];
+    input.read_exact(&mut size).unwrap();
+    let mut offset = 0;
+    let n = number(&size, &mut offset, 4) as usize;
+    assert!(n <= 4096);
+    let mut buf = [0u8; 4096];
+    input.read_exact(&mut buf[..n]).unwrap();
+    buf[..n].to_vec()
+}
+
+fn core_output(sequence: u64, body: &[u8]) {
+    assert!(body.len() <= 8192);
+    let mut output = io::stdout();
+    output.write_all(&sequence.to_le_bytes()).unwrap();
+    output.write_all(&(body.len() as u32).to_le_bytes()).unwrap();
+    output.write_all(body).unwrap();
+    output.flush().unwrap();
+}
+
+fn replay_core(stream: bool) {
+    let mut b = if stream { core_input() } else { input_bytes() };
     let mut i = 0;
-    assert!(number(&b, &mut i, 1) == 1);
+    let version = number(&b, &mut i, 1);
+    assert!(if stream { version == 2 } else { version == 1 });
     let ttl = number(&b, &mut i, 8);
     let capacity = number(&b, &mut i, 4) as u32;
     let n = number(&b, &mut i, 2);
@@ -529,11 +554,21 @@ fn replay_core() {
     }
 
     let mut out = Vec::new();
-    let mut events = 0;
-    while i < b.len() {
+    let mut events = 0u64;
+    if stream {
+        assert!(i == b.len());
+        core_output(0, &out);
+    }
+    loop {
+        if stream {
+            b = core_input();
+            i = 0;
+        }
+        if i == b.len() { break; }
+        assert!(events < u64::MAX);
         events += 1;
         let id = number(&b, &mut i, 2) as u16;
-        assert!(events <= 4096 && (id as usize) < ports.len());
+        assert!((stream || events <= 4096) && (id as usize) < ports.len());
         let (state, port, slots) = &mut ports[id as usize];
         let x = arp::CoreStamp {
             vrf: number(&b, &mut i, 4) as u32,
@@ -551,7 +586,7 @@ fn replay_core() {
             rows.push(Entry { key, mac, at: 0, fixed: true });
         }
         let e = read_event(&b, &mut i);
-        assert!(e.payload.len() <= 2048);
+        assert!(e.payload.len() <= 2048 && (!stream || i == b.len()));
         // A missing peer still goes through core_step. The complete slot key
         // must match before a resolution can change any state or clock.
         let selected = slots.iter().position(|r| r.key.ip == e.key.ip).unwrap_or(0);
@@ -595,7 +630,10 @@ fn replay_core() {
         out.extend_from_slice(&r.completed.to_le_bytes());
         report(&next, r.action, Some(port.local.vlan), &mut out);
         *state = Some(next);
-        if out.len() >= 65536 {
+        if stream {
+            core_output(events, &out);
+            out.clear();
+        } else if out.len() >= 65536 {
             io::stdout().write_all(&out).unwrap();
             out.clear();
         }

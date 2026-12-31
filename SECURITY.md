@@ -67,6 +67,10 @@ Only a trusted producer may declare port identities, configuration changes, stat
 
 The [replay command](CORE.md) starts the selected local worker. Pin its executable and run without network privileges. The adapter exposes proposed frames, MACs, addresses and policy rows in its report. Use authorized anonymized inputs, avoid public logs and limit access to output. A `sanitized` label does not verify anonymization or origin. A match cannot grant transmission rights. The existing neighbor owner retains all buffers and forwarding authority.
 
+## Core SDK
+
+Use an unprivileged account, a trusted immutable worker and a private execution environment. The SDK pins the executable by digest and runs the open descriptor through Linux procfs. A hash check cannot protect a file from concurrent in-place modification. The process has the caller’s OS privileges. Protect diagnostics and snapshots that reveal policy or addresses. Authenticate and serialize control-plane input before submission. After an interrupted exchange, discard proposals and reconcile all pending buffers before initializing a fresh session. Keep the current neighbor writer in charge.
+
 ## Reporting a concern
 
 Use the repository's private vulnerability reporting option if enabled, or contact the maintainer privately. Include the affected revision, configuration and a minimal synthetic reproducer. Do not publish credentials, live packet captures, customer addresses or internal infrastructure details in public issues.

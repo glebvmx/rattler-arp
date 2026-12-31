@@ -69,6 +69,12 @@ go test -count=1 -v ./... >"$LOG_DIR/tests.log" 2>&1 || {
     exit 1
 }
 if grep -q -- '--- SKIP:' "$LOG_DIR/tests.log"; then exit 1; fi
+# Exercise the actual streaming worker, including failure and recovery.
+for test in SDKLifetime QueuedCancellation Startup StreamFailures SDKLimits SDKReplay/sample-core SDKReplay/core-linux SDKPeers/untagged SDKPeers/tagged; do
+    grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: sdk-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/sdk.jsonl"
+test "$(wc -l < "$LOG_DIR/sdk.jsonl")" -eq 4
 # Require all peer exchanges even when the remaining tests pass.
 for vid in 65535 100; do
     grep -Fq -- "--- PASS: TestEthernetPeers/vlan=$vid " "$LOG_DIR/tests.log" || {
@@ -177,6 +183,7 @@ go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
     go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
 done
+test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 128
 check_pins
 check_proofs
 check_revision
