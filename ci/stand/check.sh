@@ -75,6 +75,15 @@ for test in SDKLifetime QueuedCancellation Startup StreamFailures SDKLimits SDKR
 done
 sed -n 's/^.*: sdk-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/sdk.jsonl"
 test "$(wc -l < "$LOG_DIR/sdk.jsonl")" -eq 4
+# Compare the incremental CLI against the exact stream verified by the tests.
+for test in LiveFeed LiveDifferences LiveRecovery LiveInvalid LiveShape LiveCancellation LiveDisconnect LivePortOrder; do
+    grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: live-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/live.jsonl"
+test "$(wc -l < "$LOG_DIR/live.jsonl")" -eq 1
+go run ./cmd/arp-shadow -live <simulator/sample-live.jsonl >"$LOG_DIR/live.log"
+test "$(wc -l < "$LOG_DIR/live.log")" -eq 8
+printf '[%s]\n' "$(paste -sd, "$LOG_DIR/live.log")" | cmp "$LOG_DIR/live.jsonl" -
 # Require all peer exchanges even when the remaining tests pass.
 for vid in 65535 100; do
     grep -Fq -- "--- PASS: TestEthernetPeers/vlan=$vid " "$LOG_DIR/tests.log" || {
@@ -177,13 +186,15 @@ grep -Fq -- '--- PASS: TestLinuxCore ' "$LOG_DIR/linux.log"
 sed -n 's/^.*: core-linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/core-linux.jsonl"
 test "$(wc -l < "$LOG_DIR/core-linux.jsonl")" -eq 1
 cmp simulator/core-linux.json "$LOG_DIR/core-linux.jsonl"
+sed -n 's/^.*: live-linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/live-linux.jsonl"
+test "$(wc -l < "$LOG_DIR/live-linux.jsonl")" -eq 1
 go run ./cmd/arp-shadow <"$LOG_DIR/core-linux.jsonl" >"$LOG_DIR/shadow-linux.json"
 go run ./cmd/arp-sim -trace simulator/sample.json
 go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
     go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
 done
-test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 128
+test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 130
 check_pins
 check_proofs
 check_revision
