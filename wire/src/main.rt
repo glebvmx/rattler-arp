@@ -236,14 +236,7 @@ fn replay(mode: &str) {
         let generation = if mode == "--linux" { number(&b, &mut i, 8) } else { 0 };
         let route = if mode == "--proxy" {
             let vrf = number(&b, &mut i, 4) as u32;
-            let rule = ProxyRule {
-                enabled: flag(&b, &mut i),
-                vrf: number(&b, &mut i, 4) as u32,
-                target: key(&b, &mut i),
-                egress: number(&b, &mut i, 4) as u32,
-                prefix: number(&b, &mut i, 1) as u8,
-                unicast: flag(&b, &mut i),
-            };
+            let rule = read_rule(&b, &mut i);
             Some((vrf, rule))
         } else { None };
         let event = read_event(&b, &mut i);
@@ -272,17 +265,7 @@ fn replay(mode: &str) {
                 } else { acd_step(s, q, &event) };
                 detector = Some(r);
                 frame = Some(r.key.vlan);
-                out.extend_from_slice(&r.key.iface.to_le_bytes());
-                out.extend_from_slice(&r.key.vlan.to_le_bytes());
-                out.extend_from_slice(&r.key.ip.to_le_bytes());
-                out.extend_from_slice(&r.mac.to_le_bytes());
-                out.push(r.phase);
-                out.extend_from_slice(&r.at.to_le_bytes());
-                out.extend_from_slice(&r.wait.to_le_bytes());
-                out.push(r.conflicts);
-                out.extend_from_slice(&r.rate_at.to_le_bytes());
-                out.push(r.defended as u8);
-                out.extend_from_slice(&r.defense_at.to_le_bytes());
+                acd_report(r, &mut out);
                 (state, a)
             }
             (_, Some(q)) if kind == 10 => {
@@ -390,6 +373,7 @@ fn main() {
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
     else if args.len() == 2 && args[1] == "--scale" { scale(); }
     else if args.len() == 2 && args[1] == "--core" { replay_core(false); }
+    else if args.len() == 2 && args[1] == "--host-stream" { host_stream(); }
     else if args.len() == 2 && args[1] == "--core-stream" { replay_core(true); }
     else if args.len() == 2 && args[1] == "--indexed" { replay("--indexed"); }
     else { std::process::exit(2); }
@@ -643,4 +627,140 @@ fn replay_core(stream: bool) {
         }
     }
     io::stdout().write_all(&out).unwrap();
+}
+
+fn acd_report(r: Acd, out: &mut Vec<u8>) {
+    out.extend_from_slice(&r.key.iface.to_le_bytes());
+    out.extend_from_slice(&r.key.vlan.to_le_bytes());
+    out.extend_from_slice(&r.key.ip.to_le_bytes());
+    out.extend_from_slice(&r.mac.to_le_bytes());
+    out.push(r.phase);
+    out.extend_from_slice(&r.at.to_le_bytes());
+    out.extend_from_slice(&r.wait.to_le_bytes());
+    out.push(r.conflicts);
+    out.extend_from_slice(&r.rate_at.to_le_bytes());
+    out.push(r.defended as u8);
+    out.extend_from_slice(&r.defense_at.to_le_bytes());
+}
+
+fn read_rule(b: &[u8], i: &mut usize) -> ProxyRule {
+    ProxyRule {
+        enabled: flag(b, i),
+        vrf: number(b, i, 4) as u32,
+        target: key(b, i),
+        egress: number(b, i, 4) as u32,
+        prefix: number(b, i, 1) as u8,
+        unicast: flag(b, i),
+    }
+}
+
+// One process owns one immutable link lifetime. An inspected port has an
+// externally assigned local address and no alternate receive or proxy path.
+fn host_stream() {
+    let b = core_input();
+    let mut i = 0;
+    assert!(number(&b, &mut i, 1) == 1);
+    let vrf = number(&b, &mut i, 4) as u32;
+    let generation = number(&b, &mut i, 8);
+    let local = key(&b, &mut i);
+    let mac = number(&b, &mut i, 8);
+    let ttl = number(&b, &mut i, 8);
+    let capacity = number(&b, &mut i, 4) as u32;
+    let limit = number(&b, &mut i, 2) as u16;
+    let n = number(&b, &mut i, 1);
+    assert!(generation > 0 && capacity <= 64 && n <= 16);
+    let mut slots = Vec::new();
+    for _ in 0..n {
+        let ip = number(&b, &mut i, 4) as u32;
+        slots.push(Slot { key: Key { iface: local.iface, vlan: local.vlan, ip },
+            high: 0, pending: false, attempts: 0, sent: false, at: 0 });
+    }
+    assert!(i == b.len());
+    let mut s = State { now: 0, ttl, capacity, strict: false, cache: Vec::new(), trusted: Vec::new() };
+    let mut detector = Acd { key: Key { iface: local.iface, vlan: local.vlan, ip: 0 }, mac,
+        phase: 0, at: 0, wait: 0, conflicts: 0, rate_at: 0, defended: false, defense_at: 0 };
+    let mut inspector = Inspector { local, mac, trusted: false, limit, window: 0, used: 0,
+        version: 0, leases: Vec::new() };
+    let mut sequence = 0u64;
+    core_output(0, &[]);
+    loop {
+        let b = core_input();
+        if b.is_empty() { break; }
+        let mut i = 0;
+        assert!(number(&b, &mut i, 4) == vrf as u64 && number(&b, &mut i, 8) == generation);
+        let proxy = flag(&b, &mut i);
+        let e = read_event(&b, &mut i);
+        assert!(e.now >= s.now && e.key.iface == local.iface && e.key.vlan == local.vlan);
+        let active = limit != 0 || detector.phase >= 5;
+        let mut replaced = 0u64;
+        let mut completed = 0u64;
+        let mut drain = false;
+        let action;
+        if proxy {
+            assert!(limit == 0 && active && e.kind == 7 && e.key.ip == local.ip && e.mac == mac);
+            let rule = read_rule(&b, &mut i);
+            (s, action) = proxy_step(s, vrf, rule, &e);
+        } else if e.kind == 10 {
+            assert!(active && e.mac == mac);
+            let index = slots.iter().position(|q| q.key.ip == e.key.ip).unwrap();
+            // Resolve reads the cache but never mutates it. On an inspection
+            // miss give it an empty view, even for a configured static row.
+            let mut visible = true;
+            if limit != 0 {
+                let query = Event { kind: 1, now: e.now, key: e.key, mac: 0, payload: Vec::new() };
+                let (next, (q, hit)) = inspect(s, inspector, &query);
+                s = next;
+                inspector = q;
+                visible = hit.kind == 1;
+            }
+            let r;
+            if visible {
+                (s, r) = resolve(s, slots[index], &e);
+            } else {
+                let empty = State { now: s.now, ttl, capacity, strict: false, cache: Vec::new(), trusted: Vec::new() };
+                let (_, result) = resolve(empty, slots[index], &e);
+                r = result;
+            }
+            slots[index] = r.slot;
+            replaced = r.replaced;
+            completed = r.completed;
+            action = r.action;
+        } else if e.kind == 15 {
+            assert!(limit != 0);
+            (s, (inspector, action)) = snapshot(s, inspector, e.now, &b, &mut i);
+            assert!(inspector.leases.len() <= 64);
+        } else if limit == 0 && (e.kind == 7 || e.kind == 11 || e.kind == 12 || e.kind == 14) {
+            assert!(e.key.ip == local.ip && e.mac == mac);
+            (s, (detector, action)) = acd_step(s, detector, &e);
+            drain = detector.phase == 0;
+            if drain { s.cache.clear(); }
+        } else if limit != 0 && e.kind != 0 {
+            (s, (inspector, action)) = inspect(s, inspector, &e);
+        } else {
+            assert!(e.kind <= 3);
+            (s, action) = step(s, &e);
+        }
+        assert!(i == b.len() && sequence < u64::MAX);
+        let mut out = Vec::new();
+        acd_report(detector, &mut out);
+        inspection_report(&inspector, &mut out);
+        for slot in &mut slots {
+            let mut cancelled = 0;
+            if drain {
+                (*slot, cancelled) = arp::core_cancel(*slot);
+            }
+            put_key(&mut out, slot.key);
+            out.extend_from_slice(&slot.high.to_le_bytes());
+            out.push(slot.pending as u8);
+            out.push(slot.attempts);
+            out.push(slot.sent as u8);
+            out.extend_from_slice(&slot.at.to_le_bytes());
+            out.extend_from_slice(&cancelled.to_le_bytes());
+        }
+        out.extend_from_slice(&replaced.to_le_bytes());
+        out.extend_from_slice(&completed.to_le_bytes());
+        report(&s, action, Some(local.vlan), &mut out);
+        sequence += 1;
+        core_output(sequence, &out);
+    }
 }

@@ -77,6 +77,12 @@ Use the [live input](LIVE.md) only with trusted local copies and independently c
 
 Use an unprivileged account, a trusted immutable worker and a private execution environment. The SDK pins the executable by digest and runs the open descriptor through Linux procfs. A hash check cannot protect a file from concurrent in-place modification. The process has the caller’s OS privileges. Protect diagnostics and snapshots that reveal policy or addresses. Authenticate and serialize control-plane input before submission. After an interrupted exchange, discard proposals and reconcile all pending buffers before initializing a fresh session. Keep the current neighbor writer in charge.
 
+## Unified host runtime
+
+Bind each [host session](HOST.md#unified-runtime) to one immutable lifetime. Only the trusted event loop may send administrative commands. Never infer a proxy target permission or a lease from a received frame. Keep the untrusted inspection profile isolated from ordinary receives and lookups. Each session owns one child, up to 16 packet copies and a bounded report. Limit the total number of sessions, route snapshot size and input rate at the caller.
+
+Apply each verified action at most once. If transmission fails, stop the owner, fence pending packets and revalidate the configuration. A process failure cannot establish whether a prior external effect occurred. Reconcile against the caller’s journal before a restart. Retain generation and rate-limit history across restarts or address changes. Keep packet bytes, DHCP data and private runtime evidence out of public logs.
+
 ## Reporting a concern
 
 Use the repository's private vulnerability reporting option if enabled, or contact the maintainer privately. Include the affected revision, configuration and a minimal synthetic reproducer. Do not publish credentials, live packet captures, customer addresses or internal infrastructure details in public issues.

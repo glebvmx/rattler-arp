@@ -126,9 +126,7 @@ func (n *Neighbor) Resolve(s oracle.State, now, ticket uint64, d Datagram) (orac
 			return s, Delivery{}, ErrInvalid
 		}
 	}
-	data := binary.BigEndian.AppendUint32(nil, n.local)
-	data = binary.BigEndian.AppendUint64(data, ticket)
-	next, r := oracle.Resolve(s, n.slot, oracle.Event{Kind: 10, Key: n.slot.Key, MAC: n.mac, Now: now, Data: data})
+	next, r := oracle.Resolve(s, n.slot, n.event(now, ticket))
 	if r.Action.Kind == 3 {
 		return s, Delivery{}, ErrInvalid
 	}
@@ -169,4 +167,10 @@ func unreachable(p []byte) []byte {
 	b := append([]byte{3, 1, 0, 0, 0, 0, 0, 0}, p[:min(len(p), h+8)]...)
 	binary.BigEndian.PutUint16(b[2:], checksum(b))
 	return b
+}
+
+func (n *Neighbor) event(now, ticket uint64) oracle.Event {
+	data := binary.BigEndian.AppendUint32(nil, n.local)
+	data = binary.BigEndian.AppendUint64(data, ticket)
+	return oracle.Event{Kind: 10, Key: n.slot.Key, MAC: n.mac, Now: now, Data: data}
 }

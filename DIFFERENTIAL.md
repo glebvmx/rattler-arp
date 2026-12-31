@@ -1,6 +1,6 @@
 # Differential ARP replay
 
-[Capture format](CORE.md#capture-format-version-1) · [SDK](SDK.md) · [Live stream](LIVE.md) · [Integration roadmap](ROADMAP.md#integration-roadmap-through-v200)
+[Capture format](CORE.md#capture-format-version-1) · [SDK](SDK.md) · [Live stream](LIVE.md) · [Standalone roadmap](ROADMAP.md#integration-roadmap-through-v200)
 
 Compare a complete offline event history against the pinned Rattler worker. Record the reference owner's decisions independently before replay. Both sides must use the same delivered packets, port order, time values and timer firings. Preserve stale metadata. A dropped packet is absent from the receive history. A lost observation makes that history unsuitable for comparison.
 
@@ -38,10 +38,10 @@ The [suite](cmd/arp-shadow/differential_test.go) compares the same events and re
 | move | Fencing cancels work before a VRF move. A rebind on the reused interface rejects the old generation and a reused ticket. |
 | policy | A replacement drains pending work. Revoked and stale replies fail. A new trusted snapshot permits learning until withdrawal. |
 
-The [Linux test](linuxarp/differential_linux_test.go) checks four delivery paths on an isolated VLAN. Since v1.3.1 it sends 300-byte DHCP BOOTREPLY fixtures from UDP 67 to 68. A DHCPOFFER goes directly to chaddr and yiaddr before configuration. With the broadcast flag set it goes to both broadcast destinations. Neither needs ARP. A DHCPACK to ciaddr waits for cold resolution, then a second ACK uses the warm neighbor. The capture checks VLAN, destinations, UDP ports and complete payload. Only a byte-identical retry of the original request before cold delivery is allowed. The capture cannot attribute that duplicate. The accepted [ARP trace](CORE.md#lan-renewal-trace) remains the same. These fixtures do not run a DHCP service, lease lifecycle or HOP process.
+The [Linux test](linuxarp/differential_linux_test.go) checks four delivery paths on an isolated VLAN. Since v1.3.1 it sends 300-byte DHCP BOOTREPLY fixtures from UDP 67 to 68. A DHCPOFFER goes directly to chaddr and yiaddr before configuration. With the broadcast flag set it goes to both broadcast destinations. Neither needs ARP. A DHCPACK to ciaddr waits for cold resolution, then a second ACK uses the warm neighbor. The capture checks VLAN, destinations, UDP ports and complete payload. Only a byte-identical retry of the original request before cold delivery is allowed. The capture cannot attribute that duplicate. The accepted [ARP trace](CORE.md#lan-renewal-trace) remains the same. These fixtures do not run a DHCP service, lease lifecycle or external network operating system.
 
 The failure test alters one frame padding byte and five other reference fields. It requires precisely two differing events. The [stand](ci/README.md) retains the five histories and snapshots privately. The renewal input uses the original file including its LF. For each synthetic input use the compact Go JSON encoding of the Capture field without a trailing LF.
 
-## Core acceptance still required
+## Scope of the evidence
 
-The Core owner must provide an authorized producer, the tested revision pair and approved sanitized observations including actual DHCP delivery choices. Confirm the existing writer remains the sole owner, repeat the matrix, and obtain a disposition for every difference before any active test. These offline reports authorize no transmission, deployment or change of ownership.
+A consumer evaluating compatibility supplies an authorized producer, the tested revision pair and approved sanitized observations including actual DHCP delivery choices. Confirm the existing writer remains the sole owner, repeat the matrix, and obtain a disposition for every difference before any active test. These offline reports authorize no transmission, deployment or change of ownership.

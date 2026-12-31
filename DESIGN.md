@@ -214,9 +214,15 @@ The [AF_PACKET socket](https://man7.org/linux/man-pages/man7/packet.7.html) open
 
 Each Go port starts from empty state with TTL 30,000 ms, capacity 64, strict mode off and no administrative or inspection operations. It replays at most 256 inputs including bind, plus a final fence. The batch worker reads to EOF, so each call costs work proportional to the retained history for this fixed capacity. The [independent oracle](oracle/session.go) checks each transition before the caller can observe a result. See [lifetime limits](SECURITY.md#linux-adapter) before use.
 
-## HOP NOS Core boundary
+## Unified host runtime
 
-The [live receiver](LIVE.md) consumes an ordered feed of copies over local pipes. It compares a result only after the SDK validates its snapshot. Discontinuities invalidate the entire observation epoch. Linux supplies the stand reference. The Core producer remains external.
+[host.Open](host/runtime.go) binds a worker to one VRF, interface, VLAN and generation. A call stages an independent Go transition and a packet ownership change. The [verifier](host/stream.go) checks the worker report before committing either. [Host operation](HOST.md#unified-runtime) describes profile selection, timer scheduling and draining.
+
+<a id="hop-nos-core-boundary"></a>
+
+## Historical offline boundary
+
+The [live receiver](LIVE.md) consumes an ordered feed of copies over local pipes. It compares a result only after the SDK validates its snapshot. Discontinuities invalidate the entire observation epoch. Linux supplies the stand reference.
 
 The [v1.1.0 SDK](SDK.md) offers an incremental local session alongside batch comparison. Both use the same Rattler transitions, port layout and Go snapshot checks. The SDK starts a pinned child once, serializes each event and discards the session on a failed exchange. The host still owns every effect and recovery decision.
 
@@ -226,12 +232,12 @@ The [LAN renewal replay](CORE.md#lan-renewal-trace) checks a source-derived path
 
 ## Planned Rattler NOS adapter
 
-The following requirements apply to Rattler NOS.
+Rattler NOS is a potential consumer of the released API. Its evaluation follows the [separate consumer plan](ROADMAP.md#optional-consumer-evaluation). The following requirements apply to any such adapter.
 
-- **Ownership.** Rattler NOS should supply a stable routing-instance identity, interface generation, ingress VLAN and local IPv4/MAC configuration. Keep a separate state per VRF. Reset scoped state before reusing an interface ID or moving it between VRFs.
+- **Ownership.** The caller supplies a stable routing-instance identity, interface generation, ingress VLAN and local IPv4/MAC configuration. Keep a separate state per VRF. Reset scoped state before reusing an interface ID or moving it between VRFs.
 - **Ordering.** Give each state a single writer. Serialize network events, control-plane configuration and timers. Treat interface deletion, trust changes and local address changes as control-plane events. Never derive administrative privileges from packet contents.
-- **Forwarding.** Rattler NOS should retain routing, next-hop selection, packet ownership and transmission. The adapter translates outputs to neighbor updates, sends and conflict notifications. Before enabling resolution, agree on the slot budget, timer delivery and cancellation of buffers when a generation ends.
+- **Forwarding.** The caller retains routing, next-hop selection, packet ownership and transmission. The adapter translates outputs to neighbor updates, sends and conflict notifications. Before enabling resolution, agree on the slot budget, timer delivery and cancellation of buffers when a generation ends.
 - **Recovery.** Start with empty dynamic state after restart. Reapply a validated configuration snapshot. Reject stale results from a superseded interface generation or configuration revision.
 - **Acceptance.** Compare replayed traces first. Shadow mode must suppress transmissions and neighbor writes. Change the active owner only after compatibility and rollback tests. Keep the existing owner available for rollback.
 
-The [roadmap](ROADMAP.md) tracks these integration gates separately from the payload release.
+These precautions apply to optional consumers. The [roadmap](ROADMAP.md) defines independent release criteria.

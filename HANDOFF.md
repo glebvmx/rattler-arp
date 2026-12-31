@@ -4,9 +4,9 @@
 
 ## Current baseline
 
-The v1.3.2 tree contains the [host package](HOST.md), the [standards audit](CONFORMANCE.md), [endpoint profile](API.md#optional-endpoint-and-profile-admission), [differential replay](DIFFERENTIAL.md), the [live receiver](LIVE.md), the [local Core SDK](SDK.md), the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v1.4.0 tree contains the [host package](HOST.md), the [standards audit](CONFORMANCE.md), [endpoint profile](API.md#optional-endpoint-and-profile-admission), [differential replay](DIFFERENTIAL.md), the [live receiver](LIVE.md), the [local Core SDK](SDK.md), the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
 
-Check all 143 records, including one host proxy record, seven endpoint records, five differential records, two live records, four SDK records and 124 existing records in the [stand procedure](ci/README.md). The [Rattler NOS acceptance gates](ROADMAP.md#integration-roadmap-through-v200) require a separately authorized producer and owner review of every difference before active tests. Keep the SDK proposal-only.
+Check all 148 [stand records](ci/README.md), including five [runtime exchanges](host/runtime_test.go) and the 143 prior records. Keep both Go entry points paired with the pinned worker. Next, replace history replay in the bounded Linux harness with incremental I/O and verify the [v1.5.0 criteria](ROADMAP.md#integration-roadmap-through-v200). Keep the two IEEE rows open pending authorized clause review.
 
 Read the [v1 public API](API.md), [requirement matrix](CONFORMANCE.md) and [independent review](VERIFICATION.md). Run the [Ethernet sample trace](simulator/sample-ethernet.json) with and without `-ipv4`. Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
 
@@ -21,7 +21,7 @@ Read the [v1 public API](API.md), [requirement matrix](CONFORMANCE.md) and [inde
 - Keep [proxy decisions](DESIGN.md#proxy-arp) separate from local replies. Source route eligibility and exact permissions from trusted configuration. Verify the proxy denial and recovery traces on both tagged and untagged ingress.
 - Pair each [inspector](DESIGN.md#dynamic-arp-inspection) with its own cache for a single VRF, interface lifetime and VLAN. Keep the version and budget across failed updates. A newer invalid snapshot revokes the previous leases. Replay all five inspection exchanges before changing the adapter.
 - Keep the [bounded Linux adapter](DESIGN.md#linux-sessions) in isolated namespaces. Retire its sockets and cache on link and IPv4 changes or loss of Netlink evidence. Test reused interface indices and restart on both VLAN paths.
-- Rattler NOS is the planned consumer. Confirm interface generation, VRF lifecycle, exclusive ownership and rollback before any live test. Run the [shadow adapter](CORE.md) only with approved offline data. For the earlier HOP NOS Core work, the owner [accepted](ROADMAP.md#offline-acceptance) the offline contract and [sanitized reconstruction](CORE.md#lan-renewal-trace). Keep live operations under the existing owner.
+- Preserve the [accepted offline contract and fixture](ROADMAP.md#offline-acceptance) by digest. Track any [Rattler NOS evaluation](ROADMAP.md#optional-consumer-evaluation) separately from standalone releases.
 
 ## Pinned references
 

@@ -57,6 +57,12 @@ func Candidate(previous uint32) uint32 {
 // Begin starts probing a Link-Local candidate or an acknowledged lease.
 // A conflict cooldown survives a change of candidate.
 func (c *Client) Begin(s oracle.State, now uint64, l Lease) (oracle.State, Notice, error) {
+	return c.begin(s, now, l, jitter())
+}
+
+func jitter() []byte { return binary.BigEndian.AppendUint16(nil, uint16(rand.Uint32N(1001))) }
+
+func (c *Client) begin(s oracle.State, now uint64, l Lease, delay []byte) (oracle.State, Notice, error) {
 	if c.detector.Phase != 0 || now < c.retry || !Permit(l.IP, l.Subnet, OnLink) {
 		return s, Notice{}, ErrInvalid
 	}
@@ -67,7 +73,7 @@ func (c *Client) Begin(s oracle.State, now uint64, l Lease) (oracle.State, Notic
 	} else if l.Expires <= now || l.Server == l.IP || !Permit(l.Server, netip.PrefixFrom(address(l.Server), 32), Internal) {
 		return s, Notice{}, ErrInvalid
 	}
-	next, n, err := c.advance(s, now, 11, l.IP, nil)
+	next, n, err := c.advance(s, now, 11, l.IP, delay)
 	if err == nil {
 		c.lease = l
 	}
@@ -121,8 +127,8 @@ func (c *Client) advance(s oracle.State, now uint64, kind uint8, ip uint32, fram
 	}
 	k := c.detector.Key
 	k.IP = ip
-	if kind == 11 || kind == 12 {
-		frame = binary.BigEndian.AppendUint16(nil, uint16(rand.Uint32N(1001)))
+	if kind == 12 && frame == nil {
+		frame = jitter()
 	}
 	next, q, a := oracle.ACDStep(s, c.detector, oracle.Event{Key: k, MAC: c.detector.MAC, Kind: kind, Now: now, Data: frame})
 	if a.Kind == 3 {

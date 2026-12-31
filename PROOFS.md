@@ -6,6 +6,10 @@ The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/de7f
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
+## Unified runtime
+
+The [v1.4.0 worker inputs](https://github.com/glebvmx/rattler-arp/commit/500dccecf2351ba9e47e66191f6e557b964bc288) add a private host stream. Library contracts, typing and theorem digests are unchanged from v1.3.2. The [worker and verdict](ci/stand/proofs.sha256) share a new digest. The 58 negative controls continue to cover the underlying library. [Runtime tests](host/runtime_test.go) and the independent Go comparison cover composition, scheduling and packet retirement. These are executable checks. AnTT does not prove the host event loop.
+
 ## Host coverage
 
 The [v1.3.2 inputs](https://github.com/glebvmx/rattler-arp/commit/68fc2004711739bfc9d3ae7702e3503b8ee5f391) unify the ACD transitions and encoders. The [ACD proofs](proofs/Acd.antt) now reason about the common receive result. P58 covers the active observation branch. The [Go host functions](HOST.md) have executable tests and no AnTT claim.
