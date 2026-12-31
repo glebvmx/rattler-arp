@@ -19,7 +19,7 @@ if err != nil {
 }
 ```
 
-Always call `rt.Close()` and check its error. The [complete example](core/example_test.go) binds the port and resolves a peer. The host drives the following sequence.
+Always call `rt.Close()` and check its error. The [complete example](core/example_test.go) binds a port, requests resolution and fences the port to retire ticket 11. The host drives the following sequence.
 
 1. Submit `core.Input` through `rt.Step(ctx, input)` in causal order. Set `Port` to the zero-based index and retain the original VRF, generation, revision and link metadata on every delivery. Begin with `core.Bind` at a positive generation and revision. Supply complete trusted policy only on bind and update. Represent addresses as integers in network significance order and time in monotonic milliseconds per port.
 2. Use `Lookup`, `Tick`, `InstallStatic`, `RemoveStatic`, `Receive` and `Resolve` according to the [event contract](CORE.md#events). Use `ResolveData(localIP, ticket)` for a new request and ticket zero to poll. The host services timers, owns packet buffers and interprets `Result.Replaced`, `Completed` and per-slot `Cancelled` exactly once.
@@ -35,11 +35,11 @@ Calls serialize within one session. Order concurrent producers before submitting
 | Outcome | Host action |
 | --- | --- |
 | `errors.Is(err, core.ErrInput)` | Fix the envelope. No event was dispatched. |
-| Context cancellation before dispatch | The caller can drop the unsent event. The session remains usable unless closed separately. |
+| Context cancellation before admission | The caller can drop the unsent event. The session remains usable unless closed separately. |
 | `errors.Is(err, core.ErrClosed)` | Stop using this session. A failed exchange may have advanced the worker. Discard pending proposals, fence the old session and reconcile before recovery. Never retry automatically. |
 | No Go error | Process the verified snapshot including any rejection or conflict. |
 
-The startup context controls the handshake. Each handshake and event exchange has a 60-second ceiling and honors earlier context cancellation. In-flight cancellation closes the runtime and wraps both the context error and `ErrClosed` for Step. Close waits for serialized work, then allows five seconds for shutdown. No background restart occurs.
+Step checks the context after serializing the event, immediately before reserving the next sequence number. Passing this check admits the exchange. Cancellation racing the first write can therefore terminate the session even if the worker never received a full request. The startup context controls the handshake. Each handshake and event exchange has a 60-second ceiling and honors earlier context cancellation. In-flight cancellation closes the runtime and wraps both the context error and `ErrClosed` for Step. Close waits for serialized work, then allows five seconds for shutdown. No background restart occurs.
 
 ## Local protocol
 

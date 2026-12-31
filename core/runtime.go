@@ -184,12 +184,18 @@ func (rt *Runtime) Step(ctx context.Context, x Input) (Snapshot, error) {
 	if err := corewire.ValidateEvent(x, len(s.ports)); err != nil {
 		return Snapshot{}, fmt.Errorf("%w: %v", ErrInput, err)
 	}
+	request := corewire.AppendEvent(nil, x)
+	// Admit the exchange only after serialization. Once admitted, even
+	// cancellation racing the first write must invalidate this session.
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
 	if s.sequence == ^uint64(0) {
 		s.abort()
 		return Snapshot{}, ErrClosed
 	}
 	s.sequence++
-	data, err := s.exchange(ctx, corewire.AppendEvent(nil, x))
+	data, err := s.exchange(ctx, request)
 	if err == nil {
 		body := bytes.NewReader(data)
 		var got Snapshot

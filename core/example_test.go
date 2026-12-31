@@ -41,4 +41,12 @@ func ExampleRuntime_Step() {
 		panic(err)
 	}
 	fmt.Println(proposal.Result.Action.Kind == core.SendRequest)
+
+	// Retire the unresolved ticket before closing the port.
+	x.Event = core.Event{Kind: core.Fence, Now: 3, Key: core.Key{Interface: 1, VLAN: core.Untagged}}
+	fenced, err := rt.Step(ctx, x)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(fenced.Result.Cancelled[0])
 }

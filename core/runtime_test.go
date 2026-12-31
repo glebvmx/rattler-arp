@@ -115,3 +115,29 @@ func TestStreamFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestQueuedCancellation(t *testing.T) {
+	w := os.Getenv("ARP_WORKER")
+	if w == "" {
+		t.Skip("requires ARP_WORKER")
+	}
+	rt, err := Open(t.Context(), w, Config{Ports: []Port{{Interface: 1, Peers: []uint32{2}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	// Hold the same gate as a blocked exchange without relying on scheduling.
+	rt.s.gate <- struct{}{}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	x := Input{Generation: 1, Revision: 1, Event: Event{Kind: Bind, Key: Key{Interface: 1, IP: 1}, MAC: 2}}
+	_, err = rt.Step(ctx, x)
+	<-rt.s.gate
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrClosed) || rt.s.sequence != 0 {
+		t.Fatalf("queue cancellation: %v sequence=%d", err, rt.s.sequence)
+	}
+	snap, err := rt.Step(t.Context(), x)
+	if err != nil || !snap.Core.Active || rt.s.sequence != 1 {
+		t.Fatalf("bind after cancellation: %+v %v", snap, err)
+	}
+}

@@ -70,7 +70,7 @@ go test -count=1 -v ./... >"$LOG_DIR/tests.log" 2>&1 || {
 }
 if grep -q -- '--- SKIP:' "$LOG_DIR/tests.log"; then exit 1; fi
 # Exercise the actual streaming worker, including failure and recovery.
-for test in SDKLifetime Startup StreamFailures SDKLimits SDKReplay/sample-core SDKReplay/core-linux SDKPeers/untagged SDKPeers/tagged; do
+for test in SDKLifetime QueuedCancellation Startup StreamFailures SDKLimits SDKReplay/sample-core SDKReplay/core-linux SDKPeers/untagged SDKPeers/tagged; do
     grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
 done
 sed -n 's/^.*: sdk-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/sdk.jsonl"
