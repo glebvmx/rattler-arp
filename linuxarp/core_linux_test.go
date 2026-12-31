@@ -32,7 +32,7 @@ func TestLinuxCore(t *testing.T) {
 	run("ip", "link", "set", "client", "address", "02:00:00:00:00:02", "up")
 	run("ip", "link", "add", "link", "gw", "name", "lan", "type", "vlan", "id", "100")
 	run("ip", "link", "set", "lan", "up")
-	run("ip", "addr", "add", "192.0.2.1/24", "dev", "lan")
+	run("ip", "addr", "add", "192.0.2.1/24", "brd", "+", "dev", "lan")
 	client, err := net.InterfaceByName("client")
 	if err != nil {
 		t.Fatal(err)
@@ -121,6 +121,10 @@ func TestLinuxCore(t *testing.T) {
 	if entry := neighbor(); entry != "" {
 		t.Fatalf("unexpected warm neighbor %q", entry)
 	}
+	earlyDelivery(t, fd)
+	if entry := neighbor(); entry != "" {
+		t.Fatal("early delivery populated neighbor", entry)
+	}
 	// A single UDP byte triggers the kernel lookup without running DHCP.
 	run("bash", "--noprofile", "--norc", "-c", "printf x >/dev/udp/192.0.2.2/9")
 	request := receive(1, nil)
@@ -144,6 +148,10 @@ func TestLinuxCore(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	record(oracle.Event{Kind: 7, Key: local, MAC: mac, Data: reply}, oracle.Action{}, 0)
+	expectDelivery(t, fd, 'x')
+	run("bash", "--noprofile", "--norc", "-c", "printf w >/dev/udp/192.0.2.2/9")
+	expectDelivery(t, fd, 'w')
+	t.Log("verified early, broadcast, cold and warm UDP delivery")
 	poll := []byte{192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0}
 	record(oracle.Event{Kind: 10, Key: remote, MAC: mac, Data: poll}, oracle.Action{Kind: 1, MAC: 0x020000000002}, 1)
 	query := send("ffffffffffff0200000000028100006408060001080006040001" +

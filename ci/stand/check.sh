@@ -126,6 +126,12 @@ done
 grep -Fq -- "--- PASS: TestInspectionBoundaries " "$LOG_DIR/tests.log"
 sed -n 's/^.*: inspection-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/inspection.jsonl"
 test "$(wc -l < "$LOG_DIR/inspection.jsonl")" -eq 15
+# Require independent decisions, complete SDK replay and the live path.
+for test in DiffInvalid DiffFailures Differential/{renewal,retry,timeout,move,policy}; do
+    grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: diff-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/differential.jsonl"
+test "$(wc -l < "$LOG_DIR/differential.jsonl")" -eq 5
 for vid in 65535 0 100 4094; do
     grep -Fq -- "--- PASS: TestSessionDifferential/vlan=$vid " "$LOG_DIR/tests.log"
 done
@@ -186,6 +192,10 @@ grep -Fq -- '--- PASS: TestLinuxCore ' "$LOG_DIR/linux.log"
 sed -n 's/^.*: core-linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/core-linux.jsonl"
 test "$(wc -l < "$LOG_DIR/core-linux.jsonl")" -eq 1
 cmp simulator/core-linux.json "$LOG_DIR/core-linux.jsonl"
+grep -Fq 'verified early, broadcast, cold and warm UDP delivery' "$LOG_DIR/linux.log"
+go run ./cmd/arp-shadow -diff <"$LOG_DIR/core-linux.jsonl" >"$LOG_DIR/differential.log"
+grep -Fxq '{"Shadow":true,"Source":"sanitized","CaptureSHA256":"9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc","WorkerSHA256":"bf15ca2b69f4c0d59a2b2bbb776730f5e7fe5518acf6ca7f4d4df39c207af478","Compared":6,"Differences":[]}' "$LOG_DIR/differential.log"
+test "$(wc -l < "$LOG_DIR/differential.log")" -eq 1
 sed -n 's/^.*: live-linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/live-linux.jsonl"
 test "$(wc -l < "$LOG_DIR/live-linux.jsonl")" -eq 1
 go run ./cmd/arp-shadow <"$LOG_DIR/core-linux.jsonl" >"$LOG_DIR/shadow-linux.json"
@@ -194,7 +204,7 @@ go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
     go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
 done
-test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 130
+test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 135
 check_pins
 check_proofs
 check_revision

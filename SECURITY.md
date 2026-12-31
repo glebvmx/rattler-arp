@@ -67,6 +67,8 @@ Only a trusted producer may declare port identities, configuration changes, stat
 
 The [replay command](CORE.md) starts the selected local worker. Pin its executable and run without network privileges. The adapter exposes proposed frames, MACs, addresses and policy rows in its report. Use authorized anonymized inputs, avoid public logs and limit access to output. A `sanitized` label does not verify anonymization or origin. A match cannot grant transmission rights. The existing neighbor owner retains all buffers and forwarding authority.
 
+The [differential report](DIFFERENTIAL.md) omits addresses, packet contents and ticket IDs. Treat digests, port indices, event positions and decision codes as sensitive metadata. Keep full stand evidence private. Only authorized, independently sanitized examples may be shared.
+
 ## Live observation
 
 Use the [live input](LIVE.md) only with trusted local copies and independently captured outcomes. Authenticate and sanitize at the producer. The source label and epoch are declarations. A fresh connection starts without prior sequence state. Keep copies and diagnostics private. The producer must bound queueing and tolerate a slow or disconnected reader without blocking forwarding. Stop on incomplete comparisons. No report authorizes packet transmission, policy changes or a handover.
