@@ -17,6 +17,7 @@ var ErrInvalid = errors.New("host: invalid input or stale event")
 type Datagram struct {
 	IP        []byte
 	Broadcast bool
+	Multicast bool
 }
 
 func checksum(b []byte) uint16 {
@@ -75,7 +76,8 @@ func ReceiveIPv4(frame []byte, vlan uint16) (Datagram, error) {
 	if n > len(frame)-off || !validPacket(frame[off:off+n]) {
 		return Datagram{}, ErrInvalid
 	}
-	return Datagram{IP: bytes.Clone(frame[off : off+n]), Broadcast: bytes.Equal(frame[:6], []byte{255, 255, 255, 255, 255, 255})}, nil
+	bc := bytes.Equal(frame[:6], []byte{255, 255, 255, 255, 255, 255})
+	return Datagram{IP: bytes.Clone(frame[off : off+n]), Broadcast: bc, Multicast: !bc && frame[0]&1 != 0}, nil
 }
 
 // Neighbor retains only the newest datagram for one directly connected
@@ -108,7 +110,7 @@ type Delivery struct {
 // Resolve submits a new positive ticket or polls with zero and no packet.
 // Serialize with receives on the same state. Failure leaves the slot intact.
 func (n *Neighbor) Resolve(s oracle.State, now, ticket uint64, d Datagram) (oracle.State, Delivery, error) {
-	if now == ^uint64(0) || (ticket == 0 && (d.IP != nil || d.Broadcast)) {
+	if now == ^uint64(0) || (ticket == 0 && (d.IP != nil || d.Broadcast || d.Multicast)) {
 		return s, Delivery{}, ErrInvalid
 	}
 	if ticket != 0 {
@@ -117,7 +119,7 @@ func (n *Neighbor) Resolve(s oracle.State, now, ticket uint64, d Datagram) (orac
 		}
 		src := binary.BigEndian.Uint32(d.IP[12:])
 		if n.ingress.IsValid() {
-			if !Permit(src, n.ingress, Internal) || d.Broadcast {
+			if !Permit(src, n.ingress, Internal) || d.Broadcast || d.Multicast {
 				return s, Delivery{}, ErrInvalid
 			}
 		} else if src != n.local {
@@ -131,7 +133,8 @@ func (n *Neighbor) Resolve(s oracle.State, now, ticket uint64, d Datagram) (orac
 		return s, Delivery{}, ErrInvalid
 	}
 	if ticket != 0 {
-		n.pending = Datagram{bytes.Clone(d.IP), d.Broadcast}
+		d.IP = bytes.Clone(d.IP)
+		n.pending = d
 	}
 	n.slot = r.Slot
 	out := Delivery{Resolution: r}

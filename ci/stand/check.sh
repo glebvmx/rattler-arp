@@ -109,7 +109,7 @@ for strict in true false; do
 done
 sed -n 's/^.*: acd-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/acd.jsonl"
 test "$(wc -l < "$LOG_DIR/acd.jsonl")" -ge 21
-for test in CapturedEthernet HostDetector HostProxy ProfileScope SpecialAddresses ProxyPolicy RouterTimeout PacketQueue LinkIndications AddressTimers DHCPDecline LinkLocalConflict Endpoint EndpointBoundaries DefaultEndpoint ProfileAdmission ConformanceMatrix RouterResolution; do
+for test in StaticNeighborConflict MulticastIngress CapturedEthernet HostDetector HostProxy ProfileScope SpecialAddresses ProxyPolicy RouterTimeout PacketQueue LinkIndications AddressTimers DHCPDecline LinkLocalConflict Endpoint EndpointBoundaries DefaultEndpoint ProfileAdmission ConformanceMatrix RouterResolution; do
     grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
 done
 sed -n 's/^.*: endpoint-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/endpoint.jsonl"

@@ -134,7 +134,9 @@ func (c *Client) advance(s oracle.State, now uint64, kind uint8, ip uint32, fram
 	if q.Phase >= 5 {
 		n.Active = q.Key.IP
 	}
-	if kind == 14 || a.Kind == 4 {
+	// A static neighbor mismatch also reports conflict but leaves
+	// the detector active. Only a reset relinquishes the local address.
+	if q.Phase == 0 && (kind == 14 || a.Kind == 4) {
 		n.Lost = ip
 		if a.Kind == 4 && c.lease.Server != 0 {
 			n.Decline = decline(q.MAC, c.lease)

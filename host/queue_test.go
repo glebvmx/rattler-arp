@@ -109,7 +109,7 @@ func TestRouterTimeout(t *testing.T) {
 			binary.BigEndian.PutUint16(d.IP[10:], checksum(d.IP[:20]))
 		}
 		s := oracle.State{}
-		if _, _, err := q.Resolve(s, 0, 1, Datagram{d.IP, true}); err == nil {
+		if _, _, err := q.Resolve(s, 0, 1, Datagram{IP: d.IP, Broadcast: true}); err == nil {
 			t.Fatal("broadcast forwarded")
 		}
 		for _, now := range []uint64{0, 999, 1000, 2000, 2999, 3000, 3001} {
@@ -127,5 +127,27 @@ func TestRouterTimeout(t *testing.T) {
 				t.Fatal("wrong ICMP quote")
 			}
 		}
+	}
+}
+
+func TestMulticastIngress(t *testing.T) {
+	q, err := NewNeighbor(peer, local, mac, network, netip.MustParsePrefix("10.1.0.0/24"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := make([]byte, 60)
+	copy(frame, []byte{1, 0, 94, 0, 0, 1, 2, 0, 0, 0, 0, 2, 8, 0})
+	copy(frame[14:], packet(0x0a010002, 17, 0).IP)
+	d, err := ReceiveIPv4(frame, 65535)
+	if err != nil || d.Broadcast || !d.Multicast {
+		t.Fatal("multicast indication", err)
+	}
+	s, _, err := q.Resolve(oracle.State{}, 0, 1, d)
+	if err == nil || q.slot.Pending {
+		t.Fatal("forwarding a multicast Ethernet frame")
+	}
+	_, out, err := q.Resolve(s, 3000, 0, Datagram{})
+	if err != nil || out.ICMP != nil {
+		t.Fatal("unexpected ICMP", out, err)
 	}
 }

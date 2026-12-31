@@ -121,3 +121,40 @@ func TestLinkLocalConflict(t *testing.T) {
 		ip = next
 	}
 }
+
+// An ARP binding conflict and loss of our own lease share action 4. The
+// detector phase distinguishes them, including during the announcement gap.
+func TestStaticNeighborConflict(t *testing.T) {
+	l := Lease{IP: remote, Server: local, Subnet: network, Expires: 30000}
+	c, s := start(t, l)
+	k := peer
+	k.IP = local
+	s.Cache = map[oracle.Key]oracle.Entry{k: {MAC: mac + 2, Static: true}}
+	s.Capacity = 1
+	for i := range 5 {
+		now, _ := c.Deadline()
+		var err error
+		s, _, err = c.Step(s, now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i < 3 {
+			continue
+		}
+		at, ok := c.Deadline()
+		f, err := oracle.EncodeFrame(oracle.Packet{Op: 1, SHA: mac + 1, SPA: local, TPA: remote}, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n Notice
+		s, n, err = c.Step(s, now+1, f)
+		after, scheduled := c.Deadline()
+		if err != nil || n.Action.Kind != 4 || n.Active != remote || n.Lost != 0 || n.Decline != nil || !ok || !scheduled || at != after || s.Cache[k].MAC != mac+2 {
+			t.Fatalf("neighbor conflict retired the active lease at phase %d", c.detector.Phase)
+		}
+	}
+	_, n, err := c.Step(s, l.Expires, nil)
+	if err != nil || n.Lost != remote || n.Decline != nil {
+		t.Fatal("lease expiry after neighbor conflict")
+	}
+}
