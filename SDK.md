@@ -2,7 +2,7 @@
 
 [Example](core/example_test.go) · [Public API](core/runtime.go) · [Event rules](CORE.md#events) · [Tests](core/sdk_test.go) · [Roadmap](ROADMAP.md#integration-roadmap-through-v200)
 
-Use `github.com/glebvmx/rattler-arp/core` to evaluate ARP events one at a time. Each runtime starts one local Rattler process. It retains separate cache, policy, clock and resolution slots per port between calls. It never sends a frame or writes a neighbor. Core integration and live compatibility remain future work.
+Use `github.com/glebvmx/rattler-arp/core` to evaluate ARP events one at a time. Each runtime starts one local Rattler process. It retains separate cache, policy, clock and resolution slots per port between calls. It never sends a frame or writes a neighbor. Integration with Rattler NOS and live compatibility checks remain future work.
 
 ## Start a session
 
