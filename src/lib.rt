@@ -1527,3 +1527,37 @@ pub fn core_step(s: State, mut q: CorePort, slot: Slot, x: CoreStamp,
     }
     core_data(s, q, slot, e)
 }
+
+/// A v1 receive event carries one complete frame after FCS removal.
+fn ipv4_frame(e: &Event) -> bool
+    ensures { result ≡ specs.ipv4_frame e.now }
+{
+    let limit = if e.key.vlan == 65535 { 1514usize } else { 1518usize };
+    e.payload.len() >= 60 && e.payload.len() <= limit
+}
+
+// Keep the raw payload protocol and all extension commands out of this API.
+// Require a single canonical form for commands with unused fields.
+fn ipv4_envelope(e: &Event) -> bool
+    ensures { result ≡ specs.ipv4_envelope e.now }
+{
+    let empty = e.payload.len() == 0;
+    if e.kind == 0 {
+        return e.key.iface == 0 && e.key.vlan == 0 && e.key.ip == 0 && e.mac == 0 && empty;
+    }
+    if !valid_key(e.key) { return false; }
+    if e.kind == 1 || e.kind == 3 { return e.mac == 0 && empty; }
+    if !valid_mac(e.mac) { return false; }
+    if e.kind == 7 { return ipv4_frame(e); }
+    if e.kind == 8 { return e.payload.len() == 4; }
+    (e.kind == 2 || e.kind == 9) && empty
+}
+
+/// Stable Ethernet/IPv4 transition. An invalid envelope cannot advance time.
+/// Once admitted, the existing Ethernet transition owns the full result.
+pub fn ipv4_step(s: State, e: &Event) -> (State, Action)
+    ensures { result ≡ specs.ipv4_step s e.now }
+{
+    if !ipv4_envelope(e) { return (s, signal(3)); }
+    ethernet_step(s, e)
+}

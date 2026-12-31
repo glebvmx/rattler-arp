@@ -139,6 +139,19 @@ for scenario in vlan={65535,100}/strict={true,false} move; do
 done
 sed -n 's/^.*: core-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/core.jsonl"
 test "$(wc -l < "$LOG_DIR/core.jsonl")" -eq 23
+# The v1 entry point must reject the sample's nonempty announcement.
+for vid in 65535 0 4094; do
+    for strict in false true; do
+        grep -Fq -- "--- PASS: TestIPv4Peers/vlan=$vid/strict=$strict " "$LOG_DIR/tests.log"
+    done
+done
+for case_name in Transcript Boundaries Differential LinuxTrace; do
+    grep -Fq -- "--- PASS: TestIPv4$case_name " "$LOG_DIR/tests.log"
+done
+sed -n 's/^.*: ipv4-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/ipv4.jsonl"
+test "$(wc -l < "$LOG_DIR/ipv4.jsonl")" -eq 19
+go run ./cmd/arp-sim -ipv4 -trace simulator/sample-ethernet.json >"$LOG_DIR/ipv4.log"
+grep -Fxq 'PASS ipv4 trace="simulator/sample-ethernet.json" strict=true events=6 actions=[1 1 1 1 0 1 1 0]' "$LOG_DIR/ipv4.log"
 go run ./cmd/arp-shadow <simulator/sample-core.json >"$LOG_DIR/shadow.json"
 # Two disposable namespaces, no named mounts, external peers or host interfaces.
 go vet -tags arpe2e ./linuxarp

@@ -2,11 +2,13 @@
 
 [Design](DESIGN.md) · [Verification plan](PROOFS.md)
 
-This research library has had no production security assessment. Run the replay and benchmark tools on bounded, trusted trace configurations in an isolated environment. The worker accepts a private binary protocol from the Go harness. Do not expose its stdin as a network service.
+The [stable API](API.md) has had no production security assessment. Run the replay and benchmark tools on bounded, trusted trace configurations in an isolated environment. The worker accepts a private binary protocol from the Go harness. Do not expose its stdin as a network service.
 
 ## Trusted inputs
 
 The host controls interface identity, VLAN classification, local addresses, monotonic event time, routing instance, cache capacity, TTL and the trusted binding table. The adapter must isolate configuration operations from receive events. Incorrect metadata or an unauthorized configuration writer can defeat isolation.
+
+In v1, construct a receive event with kind 7 and trusted metadata. Never take its kind, key, timestamp or local MAC from the network. Cap the frame before allocation. The envelope guard rejects raw payload commands and inconsistent field shapes without advancing time. It still accepts validly shaped administrative events from its caller. Never pass user-supplied replay JSON into the control plane. For a well-sized but invalid frame the host-supplied time can still expire other bindings. Serialize the clock and fence stale generations before calling the library.
 
 Treat every ARP field as untrusted. A valid format establishes only that the message can be interpreted. ARP supplies no sender authentication, integrity protection or replay protection.
 

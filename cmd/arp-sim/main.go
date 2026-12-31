@@ -22,6 +22,7 @@ func run() error {
 	worker := flag.String("worker", os.Getenv("ARP_WORKER"), "path to the ARP worker executable")
 	seed := flag.Uint64("seed", 1, "seed for generated traces")
 	steps := flag.Int("steps", simulator.MaxSteps, "total generated events across both policies")
+	ipv4 := flag.Bool("ipv4", false, "check a supplied trace with the v1 Ethernet/IPv4 entry point")
 	file := flag.String("trace", "", "JSON trace file, or - for stdin")
 	flag.Parse()
 	if flag.NArg() != 0 || *worker == "" {
@@ -29,6 +30,9 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if *ipv4 && *file == "" {
+		return fmt.Errorf("-ipv4 requires -trace")
+	}
 	if *file != "" {
 		var generated bool
 		flag.Visit(func(f *flag.Flag) {
@@ -51,6 +55,18 @@ func run() error {
 		trace, err := simulator.ReadTrace(f)
 		if err != nil {
 			return fmt.Errorf("trace %q: %w", *file, err)
+		}
+		if *ipv4 {
+			actions, err := simulator.RunIPv4(ctx, *worker, trace)
+			if err != nil {
+				return err
+			}
+			var counts [8]int
+			for _, a := range actions {
+				counts[a.Kind]++
+			}
+			fmt.Printf("PASS ipv4 trace=%q strict=%t events=%d actions=%v\n", *file, trace.Strict, len(actions), counts)
+			return nil
 		}
 		return check(ctx, *worker, fmt.Sprintf("trace=%q", *file), trace)
 	}

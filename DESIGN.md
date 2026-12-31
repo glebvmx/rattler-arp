@@ -1,8 +1,8 @@
-# v0.9.1 design
+# v1.0.0 design
 
 [Overview](README.md) · [Verification](PROOFS.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
 
-The [library](src/lib.rt) implements the [AnTT model](specs/Lib.antt) as a deterministic transition over explicit state. The interface is experimental.
+The [library](src/lib.rt) implements the [AnTT model](specs/Lib.antt) as a deterministic transition over explicit state. The [stable API](API.md) defines the v1 profile. Optional execution modes retain the distinct contracts described below.
 
 ## Data flow
 
@@ -14,6 +14,7 @@ adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actio
 
 | Operation | Input | Result |
 | --- | --- | --- |
+| `ipv4_step` | State and canonical control or Ethernet event | Next state and one action, with an unchanged clock on envelope errors |
 | `encode` | Typed packet | 28 bytes or a structural error |
 | `decode` | Byte slice | Typed packet or a structural error |
 | `decode_profile`, `encode_profile` | Selected profile and raw payload or four addresses with opcode | Exact decoded fields or unpadded bytes, or a structural error |
@@ -50,7 +51,7 @@ Use the Ethernet/IPv4 specialization of [RFC 826](https://www.rfc-editor.org/rfc
 
 Gratuitous messages use ordinary opcodes with equal nonzero SPA and TPA. Generate announcements as requests with a zero THA. Accept either opcode for a refresh subject to policy. The adapter decides how to address the Ethernet frame. The [conflict detector](#address-conflict-detection) provides a separate receive path for tentative and active addresses.
 
-The decoder preserves all address octets. Learning imposes additional checks. Require nonzero individual sender and local MACs, and nonzero IPv4 sender and target values below 224.0.0.0. This initial address filter does not establish subnet ownership or routability. A zero-SPA probe can decode, but cannot populate the cache in v0.2.0.
+The decoder preserves all address octets. Learning imposes additional checks. Require nonzero individual sender and local MACs, and nonzero IPv4 sender and target values below 224.0.0.0. This initial address filter does not establish subnet ownership or routability. A zero-SPA probe can decode, but cannot populate the cache in the ordinary learning path.
 
 ## Explicit profiles
 
@@ -69,7 +70,7 @@ The host strips preamble, SFD and FCS before supplying bytes. It validates the F
 
 Ingress ignores PCP and DEI. VID 0 is a priority tag. Reserved VID 4095, service tags and stacked tags fail. Padding after the 28-byte message is opaque. Source MAC must be a nonzero individual address equal to ARP SHA. A destination must be local or broadcast. For a unicast reply require the local MAC in THA. For a broadcast reply require equal SPA and TPA. The payload rules still apply, including rejection of a zero sender IP for learning.
 
-Use `ethernet_step` with the local key and MAC for these events.
+The lower-level `ethernet_step` accepts the events below with the local key and MAC. [V1](API.md#canonical-events) first checks canonical fields, including an empty payload on event 9.
 
 | Kind | Event | Data | Core event |
 | --- | --- | --- | --- |
@@ -93,7 +94,7 @@ State contains the last event time, configured dynamic TTL, capacity, cache entr
 | Tick | Remove expired dynamic entries across the routing instance. |
 | ConfigureStatic / RemoveStatic | Update an authorized static entry or remove a matching static entry. Only the control plane may submit these events. |
 
-Time is monotonic in milliseconds. A regressing event leaves state unchanged. Otherwise the event advances the clock, including on rejection. A rejected packet cannot change cache contents, timestamps or ordering. A dynamic entry is usable when `learned_at <= now` and `now - learned_at < TTL`. Check the first condition before subtraction. TTL zero disables dynamic learning. Static bindings do not expire.
+Time is monotonic in milliseconds. A regressing event leaves state unchanged. After envelope admission the event otherwise advances the clock, including on rejection. The v1 entry point rejects an invalid envelope before applying this clock rule. A rejected packet cannot change cache contents, timestamps or ordering. A dynamic entry is usable when `learned_at <= now` and `now - learned_at < TTL`. Check the first condition before subtraction. TTL zero disables dynamic learning. Static bindings do not expire.
 
 ### Receive decision
 

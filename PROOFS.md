@@ -2,7 +2,7 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/646a675ec35d59ee9c5a59c826f6c028e22d9b96) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/de7fbb8e204c9bdd4ba08ca49137b237c6846c60) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
@@ -14,13 +14,13 @@ Each row below is checked under the assumptions stated here. The final column li
 | --- | --- | --- |
 | P01 | [roundtrip](proofs/Codec.antt) gives both encoding success and decoding to the same packet for opcodes 1/2, 48-bit MACs and 32-bit IPv4 values. | Swap two sender MAC octets. |
 | P02 | [Total codec functions](src/lib.rt#L41-L92) discharge bounds and arithmetic obligations. Private reads have length preconditions proved by their callers. | Read byte 28 of a 28-byte input. |
-| P03 | [deterministic](proofs/Cache.antt#L7-L10) establishes uniqueness for two results satisfying the transition equation on equal inputs. The total function supplies a result. | Return the wrong next clock. |
-| P04 | [initial and replay_preserves](proofs/Cache.antt#L258-L272) preserve at most one physical entry per key, including expired entries. [count](proofs/Cache.antt#L17-L30) counts all matches. | Append the same row twice. |
-| P05 | [Statics](proofs/Cache.antt#L130-L138) and `static_rx` preserve the stored row, including metadata, on every network receive. Administrative replacement and removal are separate events. | Invert static protection in commit. |
-| P06 | [rejected](proofs/Cache.antt#L171-L179) preserves the complete cache on rejection or conflict. The event clock may advance. | Clear the cache on an invalid key. |
-| P07 | [step_preserves](proofs/Cache.antt#L248-L255) preserves policy and consistent rows. [trusted_hit and strict_receive](proofs/Cache.antt#L275-L297) constrain hits and reject untrusted senders or report conflict. | Bypass strict policy. |
-| P08 | [expired_miss](proofs/Cache.antt#L12-L15) excludes a found dynamic row at or beyond TTL even before a sweep. | Make the deadline inclusive. |
-| P09 | [segment](proofs/Cache.antt#L141-L168) and `isolated` preserve the ordered projection on every other interface/VLAN. Global Tick is exempt. | Compare interfaces alone. |
+| P03 | [deterministic](proofs/Cache.antt#L8-L11) establishes uniqueness for two results satisfying the transition equation on equal inputs. The total function supplies a result. | Return the wrong next clock. |
+| P04 | [initial and replay_preserves](proofs/Cache.antt#L259-L273) preserve at most one physical entry per key, including expired entries. [count](proofs/Cache.antt#L18-L31) counts all matches. | Append the same row twice. |
+| P05 | [Statics](proofs/Cache.antt#L131-L139) and `static_rx` preserve the stored row, including metadata, on every network receive. Administrative replacement and removal are separate events. | Invert static protection in commit. |
+| P06 | [rejected](proofs/Cache.antt#L172-L180) preserves the complete cache on rejection or conflict. The event clock may advance. | Clear the cache on an invalid key. |
+| P07 | [step_preserves](proofs/Cache.antt#L249-L256) preserves policy and consistent rows. [trusted_hit and strict_receive](proofs/Cache.antt#L276-L298) constrain hits and reject untrusted senders or report conflict. | Bypass strict policy. |
+| P08 | [expired_miss](proofs/Cache.antt#L13-L16) excludes a found dynamic row at or beyond TTL even before a sweep. | Make the deadline inclusive. |
+| P09 | [segment](proofs/Cache.antt#L142-L169) and `isolated` preserve the ordered projection on every other interface/VLAN. Global Tick is exempt. | Compare interfaces alone. |
 | P10 | [payload_length, untagged and tagged](proofs/Ethernet.antt) fix the accepted slice to exactly 28 bytes at offsets 14 or 18. The total [frame parser](src/lib.rt#L497) must prove its reads are in bounds. | Drop the last byte from the tagged slice. |
 | P11 | [tagged](proofs/Ethernet.antt) requires the configured VID to equal the low 12 TCI bits, VID below 4095, outer 0x8100 and inner 0x0806. Untagged input instead requires 0x0806 at offset 12. | Read only 11 VID bits. |
 | P12 | [decoded_frame and sender](proofs/Ethernet.antt) connect successful decoding to the envelope checks, including source equality with SHA and the destination policy. | Reverse the source MAC comparison. |
@@ -64,6 +64,11 @@ Each row below is checked under the assumptions stated here. The final column li
 | P50 | [cancel](proofs/Core.antt#L68) clears one pending slot, reports the ticket once and preserves the high-water mark and retry eligibility. | Forget that a request was sent. |
 | P51 | [target](proofs/Core.antt#L76) ties an accepted resolution to the selected slot, local MAC and IPv4 and the existing resolver result. | Invert the local IPv4 check. |
 | P52 | [bound_receive](proofs/Core.antt#L83) requires the bound local key and MAC for a non-rejected frame delivery. | Invert the local MAC comparison. |
+| P53 | [ipv4_rx](proofs/Cache.antt#L330) shows that an admitted receive has a valid key and MAC, at least 60 bytes, at most 1,518 bytes and at most 1,514 when untagged. | Lower the receive bound to 59. |
+| P54 | [ipv4_closed and ipv4_bad](proofs/Cache.antt#L336) return the unchanged state and action 3 for kinds 4–6, kinds above 9 and every invalid envelope. | Admit raw receive kind 6 in the envelope predicate. |
+| P55 | [ipv4_admitted, ipv4_preserves and ipv4_trace](proofs/Cache.antt#L346) give full equality with the Ethernet transition on admission and lift its cache properties to the public entry point. | Call the payload transition directly after admission. |
+
+For [v1](API.md), the code contracts connect the length check, envelope and entire transition to the [model](specs/Lib.antt#L758). P53 gives necessary length and address conditions. Frame contents still need validation. P55 applies `Preserves` to the **adapted** event. A receive becomes payload event 6, so static protection applies. Rejection or conflict keeps the cache unchanged. Induction over finite event lists preserves unique keys and policy consistency from a well-formed initial state. That induction assumes the supplied state and trace. It says nothing about the provenance of an administrative command, host authorization or resource usage.
 
 The [core_step contract](src/lib.rt#L1507) concerns one host-selected state, endpoint and slot. The caller supplies validated policy rows and trustworthy configuration events. P50 covers a single call to [core_cancel](src/lib.rt#L1444). Dispatch across ports, iteration over all slots, serialized delivery, capture validity, telemetry, shadow I/O and behavior of any external system are outside these proofs. The host must preserve rate limits across changes of port or process.
 
@@ -81,9 +86,11 @@ The [ACD transition](src/lib.rt#L834) has a contract for the entire result. Its 
 
 The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace proof permits arbitrary cache snapshots between calls. Initialize with only the neighbor key set, use one slot per key and carry it forward. A ticket counts as admitted only for a valid, non-regressing submission above the high-water mark. Conservation permits a packet to remain pending at the end of a finite trace. Timely polling, the global slot budget and actual buffer release or transmission are host obligations.
 
-[Preserves](proofs/Cache.antt#L171-L179) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L299) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
+[Preserves](proofs/Cache.antt#L172-L180) collects P04–P07 and P09 for one step. The induction over event lists carries uniqueness and consistency. The [learning witness](proofs/Cache.antt#L300) exhibits a strict reply, a hit just before expiry, a miss exactly at expiry and rejection when the allowlist is empty. The model expects the caller to validate trusted configuration and initialize an empty cache. A caller constructing malformed state directly cannot assume the invariant.
 
 ## Tested separately
+
+At [test revision 702d446](https://github.com/glebvmx/rattler-arp/commit/702d446df5d9f0e4b84dff23a20b7f655fa71378), the v1 suite compared 20,000 events with the Go oracle, exercised six two-way peer scenarios and replayed five actions from an isolated Linux reference. Separate 30-second fuzz sessions completed 1,224,230 executions of `FuzzIPv4Step` and 5,762 of `FuzzIPv4Worker` with no failure. See the [independent review, controls and evidence](VERIFICATION.md).
 
 The [shadow comparison suite](simulator/core_test.go) checked 20,480 events with the Go oracle, including overlapping port identities in different VRFs. [Five synthetic peer cases](simulator/core_peers_test.go) used worker frames, checked retirement and replayed input prefixes through recovery. The [CLI test](cmd/arp-shadow/main_test.go) detected six deliberate differences in the reference decisions. In a separate AnTT trial, treating a delivery in the current generation as necessarily stale left an unsolved goal.
 
@@ -156,7 +163,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.jsonl`, `core-linux.jsonl` and `shadow-linux.json` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json`, `ipv4.jsonl` and `ipv4.log` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

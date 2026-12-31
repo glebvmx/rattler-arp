@@ -4,15 +4,15 @@
 
 ## Current baseline
 
-The v0.9.1 tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v1.0.0 tree contains the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
 
-Start with the [Ethernet sample trace](simulator/sample-ethernet.json). Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
+Read the [v1 public API](API.md), [requirement matrix](CONFORMANCE.md) and [independent review](VERIFICATION.md). Run the [Ethernet sample trace](simulator/sample-ethernet.json) with and without `-ipv4`. Verify the [stand evidence](ci/README.md) for the exact revision under review. Keep the compiler, original outputs, input digests and execution records together. Use the retained verification path for an existing candidate. The [proof matrix](PROOFS.md) identifies what AnTT checks and where executable tests take over.
 
 ## Decisions to preserve
 
 - The Ethernet/IPv4 payload boundary is exactly 28 bytes. Keep opaque profiles separate. Ethernet events carry a full frame without FCS and require a matching ingress VLAN. The host supplies interface, VLAN, local identity, policy and monotonically advancing event time.
 - A strict binding must match interface, VLAN, IP and MAC. Only the control plane may configure static entries. Each routing instance owns its state.
-- The clock can advance on a rejected receive, while the cache remains unchanged. Global Tick is the only cross-segment sweep.
+- The v1 envelope guard rejects invalid command shapes without advancing time. After admission the clock can advance on a rejected receive, while the cache remains unchanged. Global Tick is the only cross-segment sweep.
 - The independent Go oracle uses a map. Keep the reference vector and opt-in [indexed state](DESIGN.md#indexed-cache) equivalent. Verify complete transcripts and row order under pressure. Review [write and collision costs](benchmark/scale/scale.md) before choosing the index.
 - Keep one [resolver slot](DESIGN.md#next-hop-resolution) per key. Serialize admission, receive and polling. Releasing a packet must preserve the rate limiter and ticket counter. Verify all three resolver peer scenarios and retain the input and result traces.
 - Use the [conflict detector](DESIGN.md#address-conflict-detection) before enabling a local address. The adapter must service timers and transmit successful actions. It owns cache invalidation on link changes. Preserve the stored conflict count across candidates.
