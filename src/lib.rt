@@ -482,7 +482,7 @@ fn addressed(dst: u64, src: u64, local: u64, p: Packet) -> bool
 {
     valid_mac(local) && valid_mac(p.sha) && src == p.sha &&
         ((dst == local && (p.op == 1 || p.tha == local)) ||
-         (dst == 281474976710655 && (p.op == 1 || p.spa == p.tpa)))
+         (dst == 281474976710655 && (p.op == 1 || p.spa == p.tpa || (link_local(p.spa) && p.tha == local))))
 }
 
 fn copied(b: &[u8]) -> Vec<u8>
@@ -537,7 +537,7 @@ fn append_bytes(mut out: Vec<u8>, b: &[u8]) -> Vec<u8>
 fn ether_header(p: Packet, vlan: u16) -> Vec<u8>
     ensures { result ≡ specs.ether_header p vlan }
 {
-    let dst = if p.op == 1 { 281474976710655u64 } else { p.tha };
+    let dst = if p.op == 1 || link_local(p.spa) { 281474976710655u64 } else { p.tha };
     let d = dst.to_be_bytes();
     let a = p.sha.to_be_bytes();
     let h = copied(&[d[2], d[3], d[4], d[5], d[6], d[7], a[2], a[3], a[4], a[5], a[6], a[7]]);
@@ -831,17 +831,10 @@ fn acd_input(q: Acd, e: &Event, strict: bool) -> (Acd, Action)
 
 /// Process a link event atomically. Only ordinary traffic on a usable address
 /// may enter the existing Ethernet receive and learning path.
-pub fn acd_step(mut s: State, q: Acd, e: &Event) -> (State, (Acd, Action))
+pub fn acd_step(s: State, q: Acd, e: &Event) -> (State, (Acd, Action))
     ensures { result ≡ specs.acd_step s q e.now }
 {
-    if e.now < s.now { return (s, (q, signal(3))); }
-    let (next, a) = acd_input(q, e, s.strict);
-    if a.kind == 8 {
-        let (learned, action) = ethernet_step(s, e);
-        return (learned, (next, action));
-    }
-    s.now = e.now;
-    (s, (next, a))
+    endpoint_step(s, q, e)
 }
 
 /// Explicit wire format. No cache or Ethernet semantics for opaque addresses.
@@ -1576,41 +1569,11 @@ fn link_local(ip: u32) -> bool
     ip >= 2851995648 && ip < 2852061184
 }
 
-/// RFC 3927 section 2.5 changes only the Ethernet destination, never THA.
+/// Compatibility entry point. Both encoders follow RFC 3927 section 2.5.
 pub fn encode_endpoint(p: Packet, vlan: u16) -> Option<Vec<u8>>
     ensures { result ≡ specs.encode_endpoint p vlan }
 {
-    if !link_local(p.spa) { return encode_frame(p, vlan); }
-    if (vlan >= 4095 && vlan != 65535) || !valid_mac(p.sha) ||
-            (p.op == 2 && !valid_mac(p.tha)) { return None; }
-    match encode(p) {
-        None => None,
-        Some(data) => {
-            let mut header = p;
-            header.op = 1;
-            let f = append_bytes(ether_header(header, vlan), &data);
-            if vlan == 65535 { return Some(append_bytes(f, &[0u8; 18])); }
-            Some(append_bytes(f, &[0u8; 14]))
-        }
-    }
-}
-
-// Only called after acd_input validated the envelope, link, sender and phase.
-// Accept broadcast Link-Local replies addressed to our hardware address.
-fn endpoint_payload(e: &Event) -> Vec<u8>
-    ensures { result ≡ specs.endpoint_payload e.now }
-{
-    let b = &e.payload;
-    if b.len() < 60 { return Vec::new(); }
-    let body = if e.key.vlan == 65535 { &b[14..42] } else { &b[18..46] };
-    match decode(body) {
-        None => Vec::new(),
-        Some(p) => {
-            if p.op == 2 && link_local(p.spa) && p.tha == e.mac &&
-                    read_mac(b, 0) == 281474976710655 { return copied(body); }
-            frame_payload(b, e.mac, e.key.vlan)
-        }
-    }
+    encode_frame(p, vlan)
 }
 
 // A full cache or zero TTL can prevent learning an otherwise permitted
@@ -1625,7 +1588,7 @@ fn endpoint_reply(s: &State, e: &Event, p: Packet, a: Action) -> Action
     a
 }
 
-/// Opt-in ACD endpoint. Probe responses are independent of learning.
+/// ACD endpoint. Probe responses are independent of learning.
 /// Retain strict policy for every nonzero sender.
 pub fn endpoint_step(mut s: State, q: Acd, e: &Event) -> (State, (Acd, Action))
     ensures { result ≡ specs.endpoint_step s q e.now }
@@ -1636,7 +1599,7 @@ pub fn endpoint_step(mut s: State, q: Acd, e: &Event) -> (State, (Acd, Action))
         s.now = e.now;
         return (s, (next, a));
     }
-    let input = Event { kind: 6, now: e.now, key: e.key, mac: e.mac, payload: endpoint_payload(e) };
+    let input = Event { kind: 6, now: e.now, key: e.key, mac: e.mac, payload: frame_payload(&e.payload, e.mac, e.key.vlan) };
     let (learned, action) = step(s, &input);
     let result = match decode(&input.payload) {
         None => action,

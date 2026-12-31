@@ -225,10 +225,13 @@ encapsulation b v = cond (eqb v 65535)
 abbrev pub body : List ℕ → ℕ → List ℕ
 body b v = cond (eqb v 65535) (between b 14 42) (between b 18 46)
 
+abbrev pub link_local : ℕ → Bool
+link_local ip = leb 2851995648 ip && ltb ip 2852061184
+
 abbrev pub addressed : ℕ → ℕ → ℕ → Packet → Bool
 addressed dst src local p = mac_ok local && mac_ok p.sha && eqb src p.sha &&
     ((eqb dst local && (eqb p.op 1 || eqb p.tha local)) ||
-     (eqb dst 281474976710655 && (eqb p.op 1 || eqb p.spa p.tpa)))
+     (eqb dst 281474976710655 && (eqb p.op 1 || eqb p.spa p.tpa || (link_local p.spa && eqb p.tha local))))
 
 abbrev pub permitted_frame : List ℕ → ℕ → ℕ → Bool
 permitted_frame b local v = leb 60 (length b) && encapsulation b v &&
@@ -248,7 +251,7 @@ ethernet_step s e = step s (adapt e)
 
 abbrev pub ether_header : Packet → ℕ → List ℕ
 ether_header p v =
-    big_endian 6 (cond (eqb p.op 1) 281474976710655 p.tha) ++ big_endian 6 p.sha ++
+    big_endian 6 (cond (eqb p.op 1 || link_local p.spa) 281474976710655 p.tha) ++ big_endian 6 p.sha ++
     cond (eqb v 65535) [ 8, 6 ] ([ 129, 0 ] ++ big_endian 2 v ++ [ 8, 6 ])
 
 abbrev pub pad : ℕ → List ℕ
@@ -411,12 +414,6 @@ acd_input q e strict =
         (cond (eqb e.kind 11) (acd_start q e (jitter e))
         (cond (eqb e.kind 12) (acd_timer q e.now (jitter e)) (q, signal 3)))
         (q, signal 3))))
-
-abbrev pub acd_step : State → Acd → Event → State × (Acd × Action)
-acd_step s q e = let r = acd_input q e s.strict in
-    let learned = ethernet_step s e in
-    cond (ltb e.now s.now) (s, (q, signal 3))
-    (cond (eqb r.1.kind 8) (learned.0, (r.0, learned.1)) (record s { now = e.now }, r))
 
 pub record Profile : Type 0 where
   pub hardware : ℕ
@@ -777,32 +774,25 @@ ipv4_step s e = cond (ipv4_envelope e) (ethernet_step s e) (s, signal 3)
 abbrev pub profile_admissible : Profile → Bool
 profile_admissible f = supported f && not (eqb f.hardware 65535) && leb 1536 f.protocol
 
-abbrev pub link_local : ℕ → Bool
-link_local ip = leb 2851995648 ip && ltb ip 2852061184
-
 abbrev pub encode_endpoint : Packet → ℕ → Option (List ℕ)
-encode_endpoint p v = cond (link_local p.spa)
-    (cond (frame_ok p v)
-        (Some (ether_header (record p { op = 1 }) v ++ bytes p ++ pad v)) None)
-    (encode_frame p v)
-
-abbrev pub endpoint_payload : Event → List ℕ
-endpoint_payload e = let b = e.payload in let part = body b e.key.vlan in
-    cond (ltb (length b) 60) []
-    (elim (decode part) [ None ↦ [] | Some p ↦
-        cond (eqb p.op 2 && link_local p.spa && eqb p.tha e.mac && eqb (mac b 0) 281474976710655)
-             part (frame_payload b e.mac e.key.vlan) ])
+encode_endpoint p v = encode_frame p v
 
 abbrev pub endpoint_reply : State → Event → Packet → Action → Action
 endpoint_reply s e p a = cond (eqb a.kind 3 && eqb p.op 1 && eqb p.tpa e.key.ip &&
     not (eqb p.spa e.key.ip) && ip_ok p.spa && proxy_sender s (on_link e.key p.spa) p.sha)
     (answer e p) a
 
+abbrev pub endpoint_receive : State → Event → State × Action
+endpoint_receive s e = let b = frame_payload e.payload e.mac e.key.vlan in
+    let learned = step s (record e { kind = 6; payload = b }) in
+    (learned.0, elim (decode b) [
+        None ↦ learned.1 | Some p ↦ endpoint_reply learned.0 e p learned.1 ])
+
 abbrev pub endpoint_step : State → Acd → Event → State × (Acd × Action)
 endpoint_step s q e = let r = acd_input q e false in
-    let b = endpoint_payload e in
-    let learned = step s (record e { kind = 6; payload = b }) in
+    let learned = endpoint_receive s e in
     cond (ltb e.now s.now) (s, (q, signal 3))
-    (cond (eqb r.1.kind 8) (learned.0, (r.0, elim (decode b) [
-        None ↦ learned.1 | Some p ↦ endpoint_reply learned.0 e p learned.1 ]))
-        (record s { now = e.now }, r))
+    (cond (eqb r.1.kind 8) (learned.0, (r.0, learned.1)) (record s { now = e.now }, r))
+
+abbrev pub acd_step : State → Acd → Event → State × (Acd × Action)
+acd_step s q e = endpoint_step s q e

@@ -48,23 +48,23 @@ changes, update its SHA-256 pin in the workflow after formatting and review.
 
 For [differential replay](../DIFFERENTIAL.md), retain five input histories, decisions, reports and snapshot sequences. Require the failure tests, early, broadcast, cold and warm UDP delivery, and a clean CLI comparison of the regenerated Linux capture. Compare all earlier 130 records and four CLI outputs with v1.2.0.
 
-For the [standards audit](../CONFORMANCE.md), retain seven endpoint records. Require the matrix check, admission boundaries, legacy, router and Link-Local regressions, all 58 controls and DHCP payload checks. Compare all 135 v1.3.0 records and five CLI outputs, substituting only the recorded old worker digest with the new one in the two differential outputs. Within v1.3.1, compare without substitutions.
+For the [standards audit](../CONFORMANCE.md), retain seven endpoint records, all 58 controls and the [host tests](../HOST.md). Compare the 142 prior records and five CLI outputs to v1.3.1. The active-strict ACD response must now equal the permissive reply. The host adds one proxy record. Only the worker pin changes in differential reports. Within v1.3.2 compare all records and CLI outputs without substitutions.
 
-## One source archive for v1.3.1
+## One source archive for v1.3.2
 
-Before publishing v1.3.1, verify the contract and trace against the [owner-approved digests](../ROADMAP.md#offline-acceptance). Synthetic traces and the Linux reconstruction cannot establish live Core compatibility.
+Before publishing v1.3.2, verify the contract and trace against the [owner-approved digests](../ROADMAP.md#offline-acceptance). Synthetic traces and the Linux reconstruction cannot establish live Core compatibility.
 
 1. Verify the final `main` SHA and the stand result for that SHA. Check the
    package registry, releases, tags, CI history and outstanding jobs. Reuse
    any existing pinned archive. Record the version, source and changed inputs.
 2. Through the approved direct-user channel, `glebvmx` creates exactly one
-   release draft with `tag_name=v1.3.1`, `draft=true` and `target_commitish`
+   release draft with `tag_name=v1.3.2`, `draft=true` and `target_commitish`
    set to the full 40-character commit SHA. Leave its assets empty and the
    Git tag absent. Record the numeric release ID.
 3. As `glebvmx`, dispatch `ci.yml` **once** on `main` with `package=true`,
    `draft_id` set to that decimal ID, and optionally `stand_once=true`.
    Automatic runs and retries skip packaging. Any previous dispatch named
-   `Package v1.3.1 draft <ID>` blocks packaging this version, even for another
+   `Package v1.3.2 draft <ID>` blocks packaging this version, even for another
    draft ID or a cancelled or failed run. Preserve the run and reservation.
 4. Before archiving, the pinned reader checks the current run, dispatch
    history, draft and tag under the version's concurrency lock. It uses
@@ -73,9 +73,9 @@ Before publishing v1.3.1, verify the contract and trace against the [owner-appro
    also stops at the 1,000-result API limit. Reconcile any interruption with
    the run and reservation before taking further action.
 5. Record the exact source SHA, workflow run, artifact URL and the SHA-256
-   printed for `rattler-arp-1.3.1.tar.gz`. The package job also exposes the
+   printed for `rattler-arp-1.3.2.tar.gz`. The package job also exposes the
    digest, filename and commit in the `Source archive SHA-256` check annotation.
-   Download the single `rattler-arp-v1.3.1` artifact and verify the inner
+   Download the single `rattler-arp-v1.3.2` artifact and verify the inner
    tarball against that pin.
    The Actions download wrapper has its own digest. Retention is 90 days.
    Follow the [archive comparison procedure](#archive-comparison) before publication.
@@ -91,7 +91,7 @@ Use a fresh private directory on the stand. Check the ZIP digest from the first 
 
 Use `check.sh` on Git checkouts only. For the extracted tree, reuse the pinned worker from the verified checkout. Run the Go suite, isolated Linux tests and CLI replays with the same environment and test selections as [the stand](stand/check.sh). Fail on skips. Extract the same evidence lines in test order and preserve their terminating newlines. Check the tracked bytes again after testing.
 
-Compare the following files with `cmp` from PR to merge and from merge to archive. For this release require exactly 142 JSON lines in total, even where the general stand script only requires a minimum.
+Compare the following files with `cmp` from PR to merge and from merge to archive. For this release require exactly 143 JSON lines in total, even where the general stand script only requires a minimum.
 
 * `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `endpoint.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`
 * `indexed.jsonl`, `core.jsonl`, `linux.jsonl`, `core-linux.jsonl`, `ipv4.jsonl`, `sdk.jsonl`, `live.jsonl`, `live-linux.jsonl`, `differential.jsonl`

@@ -6,6 +6,10 @@ The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/de7f
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
+## Host coverage
+
+The [v1.3.2 inputs](https://github.com/glebvmx/rattler-arp/commit/68fc2004711739bfc9d3ae7702e3503b8ee5f391) unify the ACD transitions and encoders. The [ACD proofs](proofs/Acd.antt) now reason about the common receive result. P58 covers the active observation branch. The [Go host functions](HOST.md) have executable tests and no AnTT claim.
+
 ## Optional endpoint
 
 The [v1.3.1 inputs](https://github.com/glebvmx/rattler-arp/commit/49a22f24b22b7afa8f434822b43a210286408637) add endpoint and admission contracts, new worker modes and new [digests](ci/stand/proofs.sha256). The [endpoint tests](simulator/endpoint_test.go) additionally check cache pressure, broadcast destination, THA and legacy behavior. The Go and Linux tests supply executable evidence for the [matrix](CONFORMANCE.md). No theorem certifies an RFC as a whole.

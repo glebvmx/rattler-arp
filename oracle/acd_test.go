@@ -125,8 +125,6 @@ func TestACDProbesAndTentativeClaims(t *testing.T) {
 					checkACD(t, s, q, Event{7, 20, local, localMAC, wire(t, claim)}, lost, Action{Kind: 4})
 				}
 				checkACD(t, s, q, Event{7, 20, local, localMAC, wire(t, taggedRequestHex)}, q, Action{})
-			} else if strict {
-				checkACD(t, s, q, probe, q, Action{Kind: 3})
 			} else {
 				checkACD(t, s, q, probe, q, Action{Kind: 6, Data: wire(t, acdProbeReply)})
 			}

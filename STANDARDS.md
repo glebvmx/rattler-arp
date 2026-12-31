@@ -1,4 +1,4 @@
-# ARP source review for v1.3.1
+# ARP source review for v1.3.1 and v1.3.2
 
 [Requirement matrix](CONFORMANCE.md) · [Baseline v1.3.0](https://github.com/glebvmx/rattler-arp/commit/79f59f0debd5a158b1ab6986a4e50b25eb935454) · [network-specs manifest](https://github.com/glebvmx/network-specs/blob/f6e99fe8e9e08a558b3f3fe3c9501f1ebd4ba1d2/SHA256SUMS)
 

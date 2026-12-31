@@ -27,7 +27,7 @@ fn key(b: &[u8], i: &mut usize) -> Key {
     }
 }
 
-fn report(s: &State, a: Action, frame: Option<u16>, endpoint: bool, out: &mut Vec<u8>) {
+fn report(s: &State, a: Action, frame: Option<u16>, out: &mut Vec<u8>) {
     out.extend_from_slice(&s.now.to_le_bytes());
     out.push(a.kind);
     out.extend_from_slice(&a.mac.to_le_bytes());
@@ -36,7 +36,7 @@ fn report(s: &State, a: Action, frame: Option<u16>, endpoint: bool, out: &mut Ve
         Some(p) => {
             match frame {
                 Some(vlan) => {
-                    let f = if endpoint { arp::encode_endpoint(p, vlan) } else { encode_frame(p, vlan) }.unwrap();
+                    let f = encode_frame(p, vlan).unwrap();
                     out.extend_from_slice(&(f.len() as u32).to_le_bytes());
                     out.extend_from_slice(&f);
                 }
@@ -186,7 +186,7 @@ fn replay_indexed(s: State, b: &[u8], mut i: usize) {
         let frame = if event.kind >= 7 && event.kind <= 9 { Some(event.key.vlan) } else { None };
         let (next, action) = arp::indexed_step(q, &event);
         q = next;
-        report(arp::indexed_view(&q), action, frame, false, &mut out);
+        report(arp::indexed_view(&q), action, frame, &mut out);
         if out.len() >= 65536 {
             io::stdout().write_all(&out).unwrap();
             out.clear();
@@ -325,7 +325,7 @@ fn replay(mode: &str) {
             out.extend_from_slice(&replaced.to_le_bytes());
             out.extend_from_slice(&completed.to_le_bytes());
         }
-        report(&s, action, frame, mode == "--endpoint", &mut out);
+        report(&s, action, frame, &mut out);
         if out.len() >= 65536 {
             io::stdout().write_all(&out).unwrap();
             out.clear();
@@ -632,7 +632,7 @@ fn replay_core(stream: bool) {
         }
         out.extend_from_slice(&r.replaced.to_le_bytes());
         out.extend_from_slice(&r.completed.to_le_bytes());
-        report(&next, r.action, Some(port.local.vlan), false, &mut out);
+        report(&next, r.action, Some(port.local.vlan), &mut out);
         *state = Some(next);
         if stream {
             core_output(events, &out);

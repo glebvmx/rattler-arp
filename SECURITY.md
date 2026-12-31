@@ -15,7 +15,7 @@ Treat every ARP field as untrusted. A valid format establishes only that the mes
 | Situation | Intended behavior and residual risk |
 | --- | --- |
 | Ordinary learning | A sender can claim an address and change a dynamic mapping when learning is permitted. |
-| Strict policy | Learning, replying to received requests, static installation and lookup hits require an exact IP/MAC pair on the configured interface and VLAN. Local Request and Announce commands do not consult this list. A claim on the local IP can signal a conflict before policy checks. Copying a trusted pair can still bypass the filter. |
+| Strict policy | Learning, replying to nonzero senders, static installation and lookup hits require an exact IP/MAC pair on the configured interface and VLAN. Local Request and Announce commands do not consult this list. A claim on the local IP can signal a conflict before policy checks. Copying a trusted pair can still bypass the filter. |
 | Static mapping | Network traffic cannot change a configured binding. A stale administrative binding can still direct traffic to the wrong peer. |
 | Expiry | The supplied time controls freshness. A bad clock can delay expiry or make entries disappear early. |
 | Resource pressure | Each resolver slot holds one ticket and issues at most one request per second. Bound the total slot count, aggregate requests, trace length and processing budget at the adapter. |
@@ -33,7 +33,7 @@ The [index](DESIGN.md#indexed-cache) uses public, predictable key bits. A sender
 
 ## Conflict detection
 
-The detector observes link-local claims before cache admission. An unlisted sender can still trigger a defense or cause loss of an address. A spoofed probe can prevent activation. Legacy strict mode never authorizes a binding for 0.0.0.0 and suppresses replies to those probes. Permissive mode answers a probe for an active address without learning the sender. The optional endpoint also replies to a valid Probe under strict learning and may reply without a free cache slot. This exposes the active address to unlisted probers. Filter and rate limit at ingress. Never feed a denied inspection frame to the endpoint. Neither policy authenticates the claimant. Protect the link and monitor repeated conflicts.
+The detector observes link-local claims before cache admission. An unlisted sender can still trigger a defense or cause loss of an address. A spoofed probe can prevent activation. Strict learning never authorizes a binding for 0.0.0.0. Since v1.3.2 both ACD entry points reply to a valid Probe under strict learning and may reply without a free cache slot. This exposes the active address to unlisted probers. Filter and rate limit at ingress. Never feed a denied inspection frame to the endpoint. Neither policy authenticates the claimant. Protect the link and monitor repeated conflicts.
 
 One detector assumes one local MAC on a link. A host with aliases, bridges or multiple local interfaces must account for its own reflected traffic. Enforce host-wide resource limits and supply fresh random delays. Serialize link changes and stop using the address before reconfiguration. Raw packet constructors, cache calls and the resolver cannot enforce this ordering. Treat send failure, clock exhaustion and missing event delivery as reasons to keep a candidate disabled until the adapter recovers safely.
 

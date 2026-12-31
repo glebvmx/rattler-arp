@@ -35,7 +35,7 @@ func TestConformanceMatrix(t *testing.T) {
 	}
 	tests := map[string]bool{}
 	decl := regexp.MustCompile("(?m)^func (Test[[:alnum:]_]+)[(]")
-	for _, pattern := range []string{"*_test.go", "../linuxarp/*_test.go"} {
+	for _, pattern := range []string{"*_test.go", "../linuxarp/*_test.go", "../host/*_test.go"} {
 		paths, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -48,6 +48,13 @@ func TestConformanceMatrix(t *testing.T) {
 	}
 	implementation := read("../src/lib.rt")
 	fixture := read("../linuxarp/differential_linux_test.go")
+	hostFunctions := map[string]bool{}
+	hostDecl := regexp.MustCompile("(?m)^func (?:[(][^)]*[)] )?([[:alnum:]_]+)[(]")
+	for _, src := range []string{"address", "queue", "policy"} {
+		for _, m := range hostDecl.FindAllStringSubmatch(read("../host/"+src+".go"), -1) {
+			hostFunctions[m[1]] = true
+		}
+	}
 	proofs := read("../PROOFS.md")
 	_, matrix, _ := strings.Cut(read("../CONFORMANCE.md"), "| ID | source_review |")
 	matrix, _, _ = strings.Cut(matrix, "\n## ")
@@ -64,6 +71,17 @@ func TestConformanceMatrix(t *testing.T) {
 			t.Errorf("duplicate, unknown or incomplete row %q", line)
 		}
 		delete(required, id)
+		switch id {
+		case "L03", "L04":
+			if status != "UNVERIFIED" && status != "PASS" {
+				t.Errorf("%s missing IEEE review status", id)
+			}
+		case "L02", "L05", "P03", "P04", "P05":
+		default:
+			if !strings.HasPrefix(id, "X") && status != "PASS" {
+				t.Errorf("%s lost coverage", id)
+			}
+		}
 		switch status {
 		case "PASS", "PARTIAL", "FAIL":
 			if impl == "-" || test == "-" {
@@ -73,7 +91,7 @@ func TestConformanceMatrix(t *testing.T) {
 		default:
 			t.Errorf("%s invalid status %s", id, status)
 		}
-		if impl != "-" && !strings.Contains(implementation, "fn "+impl+"(") && !strings.Contains(fixture, "func "+impl+"(") {
+		if impl != "-" && !strings.Contains(implementation, "fn "+impl+"(") && !hostFunctions[impl] && !strings.Contains(fixture, "func "+impl+"(") {
 			t.Errorf("%s unknown implementation %s", id, impl)
 		}
 		if proof != "-" && !strings.Contains(proofs, "\n| "+proof+" |") {

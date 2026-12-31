@@ -109,7 +109,7 @@ for strict in true false; do
 done
 sed -n 's/^.*: acd-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/acd.jsonl"
 test "$(wc -l < "$LOG_DIR/acd.jsonl")" -ge 21
-for test in Endpoint EndpointBoundaries LegacyEndpointLimits ProfileAdmission ConformanceMatrix RouterResolution; do
+for test in StaticNeighborConflict MulticastIngress CapturedEthernet HostDetector HostProxy ProfileScope SpecialAddresses ProxyPolicy RouterTimeout PacketQueue LinkIndications AddressTimers DHCPDecline LinkLocalConflict Endpoint EndpointBoundaries DefaultEndpoint ProfileAdmission ConformanceMatrix RouterResolution; do
     grep -Fq -- "--- PASS: Test$test " "$LOG_DIR/tests.log"
 done
 sed -n 's/^.*: endpoint-evidence //p' "$LOG_DIR/tests.log" >"$LOG_DIR/endpoint.jsonl"
@@ -121,7 +121,7 @@ for exchange in profile proxy; do
     sed -n "s/^.*: $exchange-evidence //p" "$LOG_DIR/tests.log" >"$LOG_DIR/$exchange.jsonl"
 done
 test "$(wc -l < "$LOG_DIR/profile.jsonl")" -eq 5
-test "$(wc -l < "$LOG_DIR/proxy.jsonl")" -eq 6
+test "$(wc -l < "$LOG_DIR/proxy.jsonl")" -eq 7
 for scenario in untrusted-expiry replacement-revocation trusted-strict trusted-static rate-recovery; do
     grep -Fq -- "--- PASS: TestInspectionPeers/$scenario " "$LOG_DIR/tests.log"
 done
@@ -199,7 +199,7 @@ test "$(wc -l < "$LOG_DIR/core-linux.jsonl")" -eq 1
 cmp simulator/core-linux.json "$LOG_DIR/core-linux.jsonl"
 grep -Fq 'verified early, broadcast, cold and warm UDP delivery' "$LOG_DIR/linux.log"
 go run ./cmd/arp-shadow -diff <"$LOG_DIR/core-linux.jsonl" >"$LOG_DIR/differential.log"
-grep -Fxq '{"Shadow":true,"Source":"sanitized","CaptureSHA256":"9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc","WorkerSHA256":"7d103e30b92c55ba56492d5f034b457e2318355333ec2d86c7b826ab12dc6df6","Compared":6,"Differences":[]}' "$LOG_DIR/differential.log"
+grep -Fxq '{"Shadow":true,"Source":"sanitized","CaptureSHA256":"9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc","WorkerSHA256":"9f58f18a2b486ed619ef5bc715a3650e0f0590731f2f57f09939e595a6f42e4d","Compared":6,"Differences":[]}' "$LOG_DIR/differential.log"
 test "$(wc -l < "$LOG_DIR/differential.log")" -eq 1
 sed -n 's/^.*: live-linux-evidence //p' "$LOG_DIR/linux.log" >"$LOG_DIR/live-linux.jsonl"
 test "$(wc -l < "$LOG_DIR/live-linux.jsonl")" -eq 1
@@ -209,7 +209,7 @@ go run ./cmd/arp-sim -trace simulator/sample-ethernet.json
 for seed in 1 826; do
     go run ./cmd/arp-sim -seed "$seed" -steps 100000 | tee "$LOG_DIR/seed-$seed.log"
 done
-test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 142
+test "$(cat "$LOG_DIR"/*.jsonl | wc -l)" -eq 143
 check_pins
 check_proofs
 check_revision

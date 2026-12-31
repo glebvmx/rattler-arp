@@ -82,7 +82,7 @@ var (
 )
 
 // WorkerSHA256 identifies the verified Linux x86-64 worker for this release.
-const WorkerSHA256 = "7d103e30b92c55ba56492d5f034b457e2318355333ec2d86c7b826ab12dc6df6"
+const WorkerSHA256 = "9f58f18a2b486ed619ef5bc715a3650e0f0590731f2f57f09939e595a6f42e4d"
 
 // Runtime serializes calls. Submit in causal order from one event loop.
 // Copies of a handle share the same session and lifetime.
