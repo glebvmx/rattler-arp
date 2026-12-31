@@ -2,7 +2,7 @@
 
 [Example](core/example_test.go) · [Public API](core/runtime.go) · [Event rules](CORE.md#events) · [Tests](core/sdk_test.go) · [Roadmap](ROADMAP.md#integration-roadmap-through-v200)
 
-Use `github.com/glebvmx/rattler-arp/core` to evaluate ARP events one at a time. Each runtime starts one local Rattler process. It retains separate cache, policy, clock and resolution slots per port between calls. It never sends a frame or writes a neighbor. For address checks, inspected ingress and packet queues use the separate [host runtime](HOST.md#unified-runtime).
+Use `github.com/glebvmx/rattler-arp/core` to evaluate ARP events one at a time. Each runtime starts one local Rattler process. It retains separate cache, policy, clock and resolution slots per port between calls. It never sends a frame or writes a neighbor. Rattler NOS compatibility requires [separate evaluation](ROADMAP.md#optional-consumer-evaluation). For address checks, inspected ingress and packet queues use the separate [host runtime](HOST.md#unified-runtime).
 
 ## Start a session
 

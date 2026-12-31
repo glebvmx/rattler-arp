@@ -90,6 +90,10 @@ Linux supplied the reference frames on an isolated test network. The Core source
 | **v1.9.0** | Freeze the v2 candidate API and support matrix. Document v1 migration, monitoring, privilege boundaries and rollback. | Run a 24-hour soak with churn, overload and fault injection. Publish resource trends, reconcile all tickets, rehearse upgrade and rollback, complete independent security and release review. |
 | **v2.0.0** | Release the standalone engine for documented Linux configurations and measured limits. | Close preceding release criteria, resolve or explicitly exclude unsupported profiles, reproduce the candidate evidence on the release revision and verify the source archive, digests and operating guide. |
 
+## Optional consumer evaluation
+
+The planned [Rattler NOS adapter](DESIGN.md#planned-rattler-nos-adapter) has a separate acceptance path. Start with an independent reference for the same events. A separately authorized read-only producer can then feed the [receiver](LIVE.md) in an isolated guest. Require zero sends or neighbor writes from the observer and account for every difference. The existing owner keeps control until a separate review of compatibility, exclusive ownership and rollback. No external compatibility claim follows from the Linux tests or historical offline acceptance.
+
 ## Evidence required at each milestone
 
 For every release from v0.2.0 onward, run the prior end-to-end scenarios and add one for the new capability. Use real worker output as the next peer’s input. Exercise success, rejection and recovery. Retain replay inputs, expected actions, cache snapshots and the exact tested revision. Begin live network tests only in an authorized isolated integration environment.

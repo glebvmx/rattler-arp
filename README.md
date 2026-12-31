@@ -12,7 +12,7 @@ A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) de
 
 **v1.3.0 · [Differential replay](DIFFERENTIAL.md).** Run `arp-shadow -diff` on a version 1 capture. The report identifies the input and worker by digest and lists differing decision fields for each event. Five offline histories cover renewal, loss, retries, timeout, VRF moves and policy changes.
 
-**v1.2.0 · [Live shadow receiver](LIVE.md).** Feed ordered copies and independent decisions to `arp-shadow -live`. A gap stops comparison until a fresh epoch. The Linux stand checks disconnect and continued service by the existing owner.
+**v1.2.0 · [Live shadow receiver](LIVE.md).** Feed ordered copies and independent decisions to `arp-shadow -live`. A gap stops comparison until a fresh epoch. The Linux stand checks disconnect and continued service by the existing owner. See the [separate Rattler NOS evaluation](ROADMAP.md#optional-consumer-evaluation).
 
 **v1.1.0 · [Go Core SDK](SDK.md).** Open one local worker, step through events and close the session. Each reply is checked against the Go model. The host retains all packet and neighbor authority. See the [roadmap through v2.0.0](ROADMAP.md#integration-roadmap-through-v200).
 

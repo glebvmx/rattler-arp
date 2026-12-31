@@ -21,7 +21,7 @@ Read the [v1 public API](API.md), [requirement matrix](CONFORMANCE.md) and [inde
 - Keep [proxy decisions](DESIGN.md#proxy-arp) separate from local replies. Source route eligibility and exact permissions from trusted configuration. Verify the proxy denial and recovery traces on both tagged and untagged ingress.
 - Pair each [inspector](DESIGN.md#dynamic-arp-inspection) with its own cache for a single VRF, interface lifetime and VLAN. Keep the version and budget across failed updates. A newer invalid snapshot revokes the previous leases. Replay all five inspection exchanges before changing the adapter.
 - Keep the [bounded Linux adapter](DESIGN.md#linux-sessions) in isolated namespaces. Retire its sockets and cache on link and IPv4 changes or loss of Netlink evidence. Test reused interface indices and restart on both VLAN paths.
-- Preserve the [accepted offline contract and fixture](ROADMAP.md#offline-acceptance) by digest. External integrations are outside the standalone release plan.
+- Preserve the [accepted offline contract and fixture](ROADMAP.md#offline-acceptance) by digest. Track any [Rattler NOS evaluation](ROADMAP.md#optional-consumer-evaluation) separately from standalone releases.
 
 ## Pinned references
 
