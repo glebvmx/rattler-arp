@@ -2,6 +2,8 @@
 
 [Overview](README.md) · [HOP NOS Core boundary](DESIGN.md#hop-nos-core-boundary) · [Verification plan](PROOFS.md)
 
+The [Core SDK](SDK.md) in v1.1.0 adds a persistent local runtime. [The integration roadmap](#integration-roadmap-through-v200) describes the remaining stages.
+
 v1.0.0 stabilizes the [Ethernet/IPv4 library](API.md). See the [RFC matrix, interoperability evidence and resource limits](CONFORMANCE.md) and [independent verification report](VERIFICATION.md). See the [verification record](PROOFS.md) and [offline acceptance record](#offline-acceptance). Check [releases](https://github.com/glebvmx/rattler-arp/releases) for published versions.
 
 The production target is the complete Ethernet/IPv4 ARP lifecycle, from a first unresolved next hop to recovery after a neighbor changes address or disappears. The general RFC 826 packet format is a separate compatibility goal. Each supported hardware and protocol pair needs explicit semantics.
@@ -64,6 +66,20 @@ On 2026-12-30 the owner accepted the [version 1 contract](https://github.com/gle
 | `simulator/core-linux.json` | `9049936df2e3327f5959ddd547cacab842f7b5e58fa2d224afe8048b5c38f6dc` |
 
 Linux supplied the reference frames on an isolated test network. The Core source informed the scenario. Live interoperability and transfer of neighbor ownership remain outside the decision. Shadow replay can stop by discarding its state while the current owner keeps serving traffic.
+
+## Integration roadmap through v2.0.0
+
+The SDK runs locally in this repository. Later stages are proposals. Each requires the preceding acceptance evidence. The Core owner controls its integration, interfaces and deployment. Version numbers here grant no authority to transmit frames or update neighbors.
+
+| Milestone | Deliverable | Acceptance evidence |
+| --- | --- | --- |
+| v1.1.0 · [Core SDK](SDK.md) | Go API and persistent, pinned Rattler worker. Serialize events and check each proposal against the independent Go model. | Match the v1 captures and transfer real request and reply bytes between two ports. Verify stale inputs, cancellation, bounded messages, failure shutdown and recovery. |
+| v1.2.0 · Live shadow | Define a feed of copied Core events and independently recorded outcomes, including VRF, VLAN, interface generation and policy revision. The Core owner supplies the producer. | On an authorized isolated stand, demonstrate ordered delivery, loss detection and resynchronization. Disconnect the candidate with zero sends, neighbor writes or changes to the existing writer. |
+| v1.3.0 · Differential E2E | Compare both engines under the same traffic and timers. Retain approved sanitized examples. | Explain all differences in DHCP delivery and renewal, cold and warm lookups, losses, retries, late replies, VRF moves, interface reuse and policy replacement. Obtain owner acceptance of differences before active tests. |
+| v1.4.0 · Active adapter | On an isolated integration target, connect proposals to Core packet queues, timers and neighbor updates through one authorized writer. Core keeps routing and egress authority. | Verify actual tagged and untagged deliveries, static policy, conflicts, ticket retirement, backpressure and suppression of stale output. Test emergency disable before widening scope. |
+| v1.5.0 · Recovery and failover | Fence the old writer and reconcile buffers, ticket watermarks and request cooldowns. Restore approved policy with empty dynamic state. | Inject crashes, interface deletion, delayed events and restart with pending work. Verify that each ticket retires once and rollback restores the previous owner without concurrent writers. |
+| v1.6.0 · Performance and scale | Agree on target limits with the Core owner and measure the complete path including IPC, validation and queues. | Record throughput, tail latency, CPU, memory, drops and recovery under churn, bursts, table pressure and sustained load against the existing implementation. Publish the supported envelope. |
+| v2.0.0 · Native Core integration | Submit the versioned contract and integration evidence for separate Core acceptance. Stage rollout with per-scope enablement and rollback. | Require signed-off compatibility, the tested version pair, monitored canary results and a rehearsed rollback. Claim live support only for accepted configurations. |
 
 ## Evidence required at each milestone
 

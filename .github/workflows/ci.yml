@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ inputs.package && format('Package v1.0.0 draft {0}', inputs.draft_id) || format('CI {0} {1}', github.event_name, github.ref_name) }}
+run-name: ${{ inputs.package && format('Package v1.1.0 draft {0}', inputs.draft_id) || format('CI {0} {1}', github.event_name, github.ref_name) }}
 
 on:
   push:
@@ -13,11 +13,11 @@ on:
         type: boolean
         default: false
       draft_id:
-        description: Numeric ID of the empty v1.0.0 draft (required for packaging)
+        description: Numeric ID of the empty v1.1.0 draft (required for packaging)
         type: string
         default: ''
       package:
-        description: Create the reserved v1.0.0 source archive once
+        description: Create the reserved v1.1.0 source archive once
         type: boolean
         default: false
 
@@ -27,7 +27,7 @@ permissions:
 env:
   CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   GOTOOLCHAIN: local
-  READER_SHA256: 4db0a79cf2429d4befb6a376cb2556e750c2ac355792658af98e2eb1d1fbd54f
+  READER_SHA256: 4276b644401d35965ef0828fdf2cb4124250109e28dc9ca7771d34662e142049
 
 jobs:
   checks:
@@ -50,7 +50,7 @@ jobs:
       - name: Check revision, documentation and formatting
         run: |
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
-          for path in README.md README.ru.md CORE.md API.md CONFORMANCE.md VERIFICATION.md PROOFS.md LICENSE SECURITY.md ROADMAP.md DESIGN.md; do
+          for path in README.md README.ru.md CORE.md SDK.md API.md CONFORMANCE.md VERIFICATION.md PROOFS.md LICENSE SECURITY.md ROADMAP.md DESIGN.md; do
             if [[ ! -f "$path" || ! -s "$path" || -L "$path" ]]; then
               echo "::error file=$path::Missing or empty document"
               exit 1
@@ -115,7 +115,7 @@ jobs:
       contents: write
       actions: read
     concurrency:
-      group: rattler-arp-v1.0.0
+      group: rattler-arp-v1.1.0
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -143,8 +143,8 @@ jobs:
         run: go run ./ci/package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: rattler-arp-v1.0.0
-          path: rattler-arp-1.0.0.tar.gz
+          name: rattler-arp-v1.1.0
+          path: rattler-arp-1.1.0.tar.gz
           if-no-files-found: error
           compression-level: 0
           overwrite: false

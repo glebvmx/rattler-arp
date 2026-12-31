@@ -4,6 +4,8 @@
 
 A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
+**v1.1.0 · [Go Core SDK](SDK.md).** Open one local worker, step through events and close the session. Each reply is checked against the Go model. The host retains all packet and neighbor authority. See the [roadmap through v2.0.0](ROADMAP.md#integration-roadmap-through-v200).
+
 **v1.0.0 stabilizes the [Ethernet/IPv4 API](API.md).** Pass a canonical event and the previous state to `ipv4_step`. A raw payload command or malformed envelope leaves even the clock unchanged. Once a frame is admitted, content or policy rejection can advance time without changing the cache. See the [RFC matrix and resource limits](CONFORMANCE.md) and [independent verification report](VERIFICATION.md).
 
 **[Offline shadow adapter for HOP NOS Core](CORE.md).** Replay ordered events for separate VRFs and interface lifetimes. Compare proposed actions and ticket retirements with a supplied reference. The adapter has no send or neighbor-write path. [Synthetic peer tests](simulator/README.md#core-shadow-replay) cover moves and restart. A [sanitized LAN renewal trace](CORE.md#lan-renewal-trace) compares proposals with ARP frames observed on isolated Linux. The owner [accepted the offline contract and trace](ROADMAP.md#offline-acceptance). Live integration remains unverified.
@@ -53,7 +55,7 @@ Use the fresh check only on a new independent verification setup. The release pr
 
 ## Use the library
 
-In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "1.0.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
+In a Bazel consumer, add `bazel_dep(name = "rattler_arp", version = "1.1.0")`, a `local_path_override` to the extracted source directory and a separate override for the pinned `rattle` module. Depend on `@rattler_arp//:arp`. The crate name is `arp`.
 
 - [`ipv4_step(State, &Event) -> (State, Action)`](API.md#canonical-events) is the stable transition for frames, lookups and administration. The remaining entry points include lower-level operations and optional profiles.
 - `decode(&[u8]) -> Option<Packet>` and `encode(Packet) -> Option<[u8; 28]>` implement the [RFC 826](https://www.rfc-editor.org/rfc/rfc826.html) payload profile. Structural validity and permission to learn a sender are separate checks.
