@@ -125,8 +125,8 @@ func TestLinuxCore(t *testing.T) {
 	if entry := neighbor(); entry != "" {
 		t.Fatal("early delivery populated neighbor", entry)
 	}
-	// A single UDP byte triggers the kernel lookup without running DHCP.
-	run("bash", "--noprofile", "--norc", "-c", "printf x >/dev/udp/192.0.2.2/9")
+	// The first renewal ACK must wait for resolution.
+	sendDHCP(t, 'x')
 	request := receive(1, nil)
 	if entry := neighbor(); !strings.Contains(entry, "INCOMPLETE") {
 		t.Fatalf("missing unresolved neighbor %q", entry)
@@ -149,7 +149,7 @@ func TestLinuxCore(t *testing.T) {
 	}
 	record(oracle.Event{Kind: 7, Key: local, MAC: mac, Data: reply}, oracle.Action{}, 0)
 	expectDelivery(t, fd, 'x', request)
-	run("bash", "--noprofile", "--norc", "-c", "printf w >/dev/udp/192.0.2.2/9")
+	sendDHCP(t, 'w')
 	expectDelivery(t, fd, 'w', nil)
 	t.Log("verified early, broadcast, cold and warm UDP delivery")
 	poll := []byte{192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0}

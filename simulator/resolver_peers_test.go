@@ -86,3 +86,30 @@ func TestResolverPeers(t *testing.T) {
 		}
 	})
 }
+
+// A cache miss alone is not a terminal failure (RFC 1812 section 3.3.2).
+func TestRouterResolution(t *testing.T) {
+	peer := host(2)
+	bad := frameBytes(t, toLocal+untagged+peerReply)
+	bad[6] |= 1
+	bad[22] |= 1
+	broadcast := bytes.Clone(bad)
+	for i := 0; i < 6; i++ {
+		broadcast[6+i] = 255
+		broadcast[22+i] = 255
+	}
+	tr := Trace{TTL: 2000, Capacity: 1, Events: []oracle.Event{
+		resolveEvent(peer, 0, 1),
+		resolverReceive(host(1), mac(1), 50, bad),
+		resolverReceive(host(1), mac(1), 99, broadcast),
+		resolveEvent(peer, 999, 0), resolveEvent(peer, 1000, 0),
+		resolveEvent(peer, 2000, 0), resolveEvent(peer, 2999, 0), resolveEvent(peer, 3000, 0),
+	}}
+	results := replayResolver(t, workerPath(t), "", peer, tr, 5, 3, 3, 0, 5, 5, 0, 2)
+	for i, r := range results {
+		last := i == len(results)-1
+		if len(r.Cache) != 0 || r.Slot.Pending == last || (!last && r.Completed != 0) || (last && r.Completed != 1) {
+			t.Fatalf("unexpected resolution at %d ms: %+v", r.Now, r)
+		}
+	}
+}

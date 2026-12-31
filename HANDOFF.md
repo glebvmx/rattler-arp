@@ -4,7 +4,7 @@
 
 ## Current baseline
 
-The v1.3.0 tree contains [differential replay](DIFFERENTIAL.md), the [live receiver](LIVE.md), the [local Core SDK](SDK.md), the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v1.3.1 tree contains the [standards audit](CONFORMANCE.md), [endpoint profile](API.md#optional-endpoint-and-profile-admission), [differential replay](DIFFERENTIAL.md), the [live receiver](LIVE.md), the [local Core SDK](SDK.md), the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
 
 Check the five differential records, two live records, four SDK records and 124 existing records in the [stand procedure](ci/README.md). The [Core acceptance gates](ROADMAP.md#integration-roadmap-through-v200) require a separately authorized producer and owner review of every difference before active tests. Keep the SDK proposal-only.
 

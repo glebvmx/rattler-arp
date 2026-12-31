@@ -77,3 +77,11 @@ go run ./cmd/arp-sim -ipv4 -trace simulator/sample-ethernet.json
 ```
 
 The diagnostic command counts matching worker and oracle actions in code order, including expected rejections. A successful comparison of this sample yields `[1 1 1 1 0 1 1 0]`. The Go [oracle](oracle/ipv4.go), [simulator](simulator/ipv4.go), worker protocol, optional extensions and OS adapters have separate test coverage. They are outside the stable Rattler interface. The simulator uses trusted replay files and makes no authorization decisions for a live host.
+
+## Optional endpoint and profile admission
+
+In v1.3.1, use `endpoint_step(s, q, e)` in place of `acd_step` for one configured endpoint. Keep the same state, link identity, [detector lifecycle](DESIGN.md#address-conflict-detection), events 7/11/12/14 and timer rules. Encode every transmitted packet from this path with `encode_endpoint(p, vlan)`. It uses Ethernet broadcast for Link-Local SPA while retaining ARP THA. The receive path also accepts a broadcast Link-Local Reply addressed to the local hardware address. The host remains responsible for address selection and routing limits.
+
+An active endpoint answers a well-formed foreign broadcast Probe for its address without learning 0.0.0.0, including under strict learning. It can answer a permitted Request when TTL or capacity prevents installation. A reply does not guarantee a cache hit. Sender authorization, fixed bindings and conflicts still govern nonzero senders. Keep inspection policy separate and enforce ingress limits before using this profile.
+
+For the variable-width codec, call `profile_admissible(f)` before encoding or decoding when selecting the EtherType profile. This guard adds hardware 65535 and protocol numbers below 0x0600 to structural exclusions. It cannot determine whether the operator has permission to use experimental or unassigned identifiers. Validate the actual assignment and medium at configuration time. The stable API and legacy codecs retain their behavior. [Differences and tests](CONFORMANCE.md#differences-from-v130)

@@ -71,6 +71,7 @@ func replayResolver(t *testing.T, worker, name string, remote oracle.Key, tr Tra
 	if err := tr.validate(); err != nil {
 		t.Fatal(err)
 	}
+	keep := name != "" || len(kinds) > 0
 	wire := tr.wire()
 	offset := 17 + 18*len(tr.Trusted)
 	input := appendKey(wire[:offset:offset], remote)
@@ -93,12 +94,12 @@ func replayResolver(t *testing.T, worker, name string, remote oracle.Key, tr Tra
 			if want.Slot.Key != remote {
 				return fmt.Errorf("event %d changed the slot key", i+1)
 			}
-			result, err := readResolution(r, state, want, name != "")
+			result, err := readResolution(r, state, want, keep)
 			if err != nil {
 				return fmt.Errorf("event %d %+v: %w", i+1, e, err)
 			}
 			slot = want.Slot
-			if name != "" {
+			if keep {
 				actual = append(actual, result)
 			}
 		}
@@ -110,7 +111,7 @@ func replayResolver(t *testing.T, worker, name string, remote oracle.Key, tr Tra
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	if name != "" {
+	if keep {
 		if len(kinds) != len(actual) {
 			t.Fatalf("%s: missing action expectations", name)
 		}
@@ -118,6 +119,9 @@ func replayResolver(t *testing.T, worker, name string, remote oracle.Key, tr Tra
 			if actual[i].Action.Kind != kind {
 				t.Fatalf("%s event %d: got action %d, want %d", name, i+1, actual[i].Action.Kind, kind)
 			}
+		}
+		if name == "" {
+			return actual
 		}
 		record, err := json.Marshal(struct {
 			Case   string
