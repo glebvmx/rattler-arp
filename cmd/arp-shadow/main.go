@@ -1,4 +1,4 @@
-// Command arp-shadow compares one offline capture against the ARP worker.
+// Command arp-shadow compares an offline capture or a stream of copied decisions.
 package main
 
 import (
@@ -9,18 +9,26 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/glebvmx/rattler-arp/simulator"
 )
 
 func main() {
 	worker := flag.String("worker", os.Getenv("ARP_WORKER"), "path to the verified ARP worker")
+	live := flag.Bool("live", false, "compare an ordered JSONL feed of copied events and reference decisions")
 	flag.Parse()
 	if flag.NArg() != 0 || *worker == "" {
-		fmt.Fprintln(os.Stderr, "usage: arp-shadow -worker PATH < capture.json")
+		fmt.Fprintln(os.Stderr, "usage: arp-shadow [-live] -worker PATH")
 		os.Exit(2)
 	}
-	code, err := run(context.Background(), *worker, os.Stdin, os.Stdout)
+	compare := run
+	if *live {
+		// Let a broken stdout return EPIPE so CompareLive can close the worker.
+		signal.Ignore(syscall.SIGPIPE)
+		compare = runLive
+	}
+	code, err := compare(context.Background(), *worker, os.Stdin, os.Stdout)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "arp-shadow:", err)
 	}
@@ -44,6 +52,17 @@ func run(ctx context.Context, worker string, in io.Reader, out io.Writer) (int, 
 	}
 	if len(report.Differences) > 0 {
 		return 1, fmt.Errorf("%d differing events", len(report.Differences))
+	}
+	return 0, nil
+}
+
+func runLive(ctx context.Context, worker string, in io.Reader, out io.Writer) (int, error) {
+	report, err := simulator.CompareLive(ctx, worker, in, out)
+	if err != nil {
+		return 2, err
+	}
+	if report.Losses != 0 || report.Differences != 0 {
+		return 1, fmt.Errorf("%d differing events, %d interruptions, %d discarded events", report.Differences, report.Losses, report.Discarded)
 	}
 	return 0, nil
 }

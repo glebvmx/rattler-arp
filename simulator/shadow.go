@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"slices"
 
 	"github.com/glebvmx/rattler-arp/oracle"
 )
@@ -124,7 +123,7 @@ func (c CoreCapture) validate() error {
 	}
 	for i, want := range c.Expected {
 		p := c.Trace.Ports[c.Trace.Events[i].Port]
-		if want.Action.Kind > 6 || len(want.Cancelled) != len(p.Peers) || len(want.Action.Data) > 2048 {
+		if !validReference(want, len(p.Peers)) {
 			return fmt.Errorf("invalid reference result at event %d", i+1)
 		}
 	}
@@ -163,9 +162,7 @@ func CompareCore(ctx context.Context, worker string, c CoreCapture) (CoreReport,
 		Differences: []CoreDifference{}, Snapshots: steps}
 	for i, step := range steps {
 		got, want := step.Result, c.Expected[i]
-		if got.Action.Kind != want.Action.Kind || got.Action.MAC != want.Action.MAC ||
-			!bytes.Equal(got.Action.Data, want.Action.Data) || got.Replaced != want.Replaced ||
-			got.Completed != want.Completed || !slices.Equal(got.Cancelled, want.Cancelled) {
+		if len(referenceDifferences(got, want)) != 0 {
 			report.Differences = append(report.Differences, CoreDifference{Event: i + 1, Expected: want, Proposed: got})
 		}
 		p := &report.Ports[step.Port]

@@ -14,13 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/glebvmx/rattler-arp/core"
 	"github.com/glebvmx/rattler-arp/oracle"
 	"github.com/glebvmx/rattler-arp/simulator"
 )
 
 // Reconstruct the IPv4 unicast path for a configured LAN client renewing
 // its lease. Linux owns the gateway. Only fixed peer stimuli go on the
-// disposable wire. Finish recording before the shadow worker runs.
+// disposable wire. Mirror the observed outcomes as they arrive.
 func TestLinuxCore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -82,6 +83,41 @@ func TestLinuxCore(t *testing.T) {
 	neighbor := func() string {
 		return run("ip", "-4", "neigh", "show", "to", "192.0.2.2", "dev", "lan")
 	}
+	const mac = 0x020000000001
+	local := oracle.Key{Interface: 777, VLAN: 100, IP: 0xc0000201}
+	remote := oracle.Key{Interface: 777, VLAN: 100, IP: 0xc0000202}
+	capture := simulator.CoreCapture{Source: "sanitized", Trace: simulator.CoreTrace{
+		Version: 1, TTL: 30000, Capacity: 1,
+		Ports: []oracle.CorePort{{Interface: 777, VLAN: 100, Peers: []uint32{remote.IP}}},
+	}}
+	probe := newLiveProbe(ctx, t)
+	header := simulator.LiveStart{Version: 1, Epoch: 1, Source: capture.Source, Config: core.Config{Ports: capture.Trace.Ports, TTL: capture.Trace.TTL, Capacity: capture.Trace.Capacity}}
+	probe.push(t, header, "ready")
+	record := func(e oracle.Event, a oracle.Action, completed uint64) {
+		e.Now = uint64(len(capture.Trace.Events) + 1)
+		capture.Trace.Events = append(capture.Trace.Events, oracle.CoreEvent{Generation: 1, Revision: 1, Event: e})
+		capture.Expected = append(capture.Expected, oracle.CoreResult{Action: a, Completed: completed, Cancelled: []uint64{0}})
+		idx := len(capture.Trace.Events) - 1
+		mirrored := simulator.LiveEvent{Epoch: 2, Sequence: e.Now, Input: capture.Trace.Events[idx], Expected: capture.Expected[idx]}
+		if idx == 0 {
+			// Drop sequence 2, then deliver it late. Neither copy may be applied.
+			lost := mirrored
+			lost.Epoch = 1
+			probe.push(t, lost, "match")
+			lost.Sequence = 3
+			probe.push(t, lost, "lost")
+			lost.Sequence = 2
+			probe.push(t, lost, "discarded")
+			header.Epoch = 2
+			probe.push(t, header, "ready")
+		}
+		probe.push(t, mirrored, "match")
+	}
+	// Stamps, the ticket and its retirement are the adapter's mapping
+	// of the observed lifecycle, not fields in Linux's neighbor table.
+	record(oracle.Event{Kind: oracle.CoreBind, Key: local, MAC: mac}, oracle.Action{}, 0)
+	record(oracle.Event{Kind: 1, Key: remote}, oracle.Action{Kind: 2}, 0)
+	ticket := []byte{192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1}
 	if entry := neighbor(); entry != "" {
 		t.Fatalf("unexpected warm neighbor %q", entry)
 	}
@@ -90,6 +126,10 @@ func TestLinuxCore(t *testing.T) {
 	request := receive(1, nil)
 	if entry := neighbor(); !strings.Contains(entry, "INCOMPLETE") {
 		t.Fatalf("missing unresolved neighbor %q", entry)
+	}
+	record(oracle.Event{Kind: 10, Key: remote, MAC: mac, Data: ticket}, oracle.Action{Kind: 5, Data: request}, 0)
+	if entry := neighbor(); !strings.Contains(entry, "INCOMPLETE") {
+		t.Fatal("shadow modified unresolved neighbor", entry)
 	}
 	reply := send("0200000000010200000000028100006408060001080006040002" +
 		"020000000002c0000202020000000001c0000201")
@@ -103,32 +143,30 @@ func TestLinuxCore(t *testing.T) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
+	record(oracle.Event{Kind: 7, Key: local, MAC: mac, Data: reply}, oracle.Action{}, 0)
+	poll := []byte{192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0}
+	record(oracle.Event{Kind: 10, Key: remote, MAC: mac, Data: poll}, oracle.Action{Kind: 1, MAC: 0x020000000002}, 1)
 	query := send("ffffffffffff0200000000028100006408060001080006040001" +
 		"020000000002c0000202000000000000c0000201")
 	answer := receive(2, request)
 
-	const mac = 0x020000000001
-	local := oracle.Key{Interface: 777, VLAN: 100, IP: 0xc0000201}
-	remote := oracle.Key{Interface: 777, VLAN: 100, IP: 0xc0000202}
-	capture := simulator.CoreCapture{Source: "sanitized", Trace: simulator.CoreTrace{
-		Version: 1, TTL: 30000, Capacity: 1,
-		Ports: []oracle.CorePort{{Interface: 777, VLAN: 100, Peers: []uint32{remote.IP}}},
-	}}
-	record := func(e oracle.Event, a oracle.Action, completed uint64) {
-		e.Now = uint64(len(capture.Trace.Events) + 1)
-		capture.Trace.Events = append(capture.Trace.Events, oracle.CoreEvent{Generation: 1, Revision: 1, Event: e})
-		capture.Expected = append(capture.Expected, oracle.CoreResult{Action: a, Completed: completed, Cancelled: []uint64{0}})
-	}
-	// Stamps, the ticket and its retirement are the adapter's mapping
-	// of the observed lifecycle, not fields in Linux's neighbor table.
-	record(oracle.Event{Kind: oracle.CoreBind, Key: local, MAC: mac}, oracle.Action{}, 0)
-	record(oracle.Event{Kind: 1, Key: remote}, oracle.Action{Kind: 2}, 0)
-	ticket := []byte{192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1}
-	record(oracle.Event{Kind: 10, Key: remote, MAC: mac, Data: ticket}, oracle.Action{Kind: 5, Data: request}, 0)
-	record(oracle.Event{Kind: 7, Key: local, MAC: mac, Data: reply}, oracle.Action{}, 0)
-	poll := []byte{192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0}
-	record(oracle.Event{Kind: 10, Key: remote, MAC: mac, Data: poll}, oracle.Action{Kind: 1, MAC: 0x020000000002}, 1)
+	before := neighbor()
 	record(oracle.Event{Kind: 7, Key: local, MAC: mac, Data: query}, oracle.Action{Kind: 6, Data: answer}, 0)
+	probe.push(t, simulator.LiveEnd{Epoch: 2, Next: 7}, "complete")
+	if after := neighbor(); after != before || !strings.Contains(after, " lladdr 02:00:00:00:00:02 ") {
+		t.Fatalf("neighbor changed at disconnect: %q -> %q", before, after)
+	}
+	for end := time.Now().Add(50 * time.Millisecond); time.Now().Before(end); {
+		if extra, err := receiveFrame(fd, index); err != nil || extra != nil {
+			t.Fatalf("unexpected ARP emission %x: %v", extra, err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	// The kernel still owns the address after disconnect.
+	send("ffffffffffff0200000000028100006408060001080006040001" + "020000000002c0000202000000000000c0000201")
+	if !bytes.Equal(receive(2, nil), answer) {
+		t.Fatal("owner reply changed after disconnect")
+	}
 	data, err := json.Marshal(capture)
 	if err != nil {
 		t.Fatal(err)

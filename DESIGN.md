@@ -216,6 +216,8 @@ Each Go port starts from empty state with TTL 30,000 ms, capacity 64, strict mod
 
 ## HOP NOS Core boundary
 
+The [live receiver](LIVE.md) consumes an ordered feed of copies over local pipes. It compares a result only after the SDK validates its snapshot. Discontinuities invalidate the entire observation epoch. Linux supplies the stand reference. The Core producer remains external.
+
 The [v1.1.0 SDK](SDK.md) offers an incremental local session alongside batch comparison. Both use the same Rattler transitions, port layout and Go snapshot checks. The SDK starts a pinned child once, serializes each event and discards the session on a failed exchange. The host still owns every effect and recovery decision.
 
 The [standalone adapter](CORE.md) implements the [accepted offline format](ROADMAP.md#offline-acceptance), version 1. The [worker](wire/src/main.rt) keeps separate cache, policy and resolver slots for each VRF, interface and VLAN tuple. [core_step](src/lib.rt#L1507) checks captured scope and lifetime before delegating to the existing payload, Ethernet or resolution transitions. When a control invalidates state, the worker applies [core_cancel](src/lib.rt#L1444) to every slot. A [separate Go model](oracle/core.go) verifies the complete report. An external reference checks actions and retirements independently.

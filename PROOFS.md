@@ -6,6 +6,10 @@ The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/de7f
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
+## Live shadow receiver
+
+The [v1.2.0 observer](LIVE.md) reuses the v1.1.0 worker and all six result digests. The [Linux exchange](linuxarp/core_linux_test.go) and [stream tests](cmd/arp-shadow/live_test.go) exercise ordering, reference comparison, recovery and disconnect. These are executable observations. AnTT does not verify JSON decoding, the Go receiver, producer authenticity, packet isolation or live HOP compatibility.
+
 ## Core streaming runtime
 
 The [v1.1.0 worker](https://github.com/glebvmx/rattler-arp/commit/e093b27f5085279738178143e823738a416e5f1f) adds a framed driver. It calls the same `core_step` and `core_cancel` transitions as batch replay. The library, AnTT inputs and three library result digests are unchanged from v1.0.0. P46–P52 cover the modeled Core transitions. The process lifetime, framing, sequence checks, Go integration, scheduling, cancellation and resource limits are tested separately. The SDK checks every addressed port snapshot against the Go oracle. See the [SDK tests](core/sdk_test.go) and [failure tests](core/runtime_test.go).
@@ -167,7 +171,7 @@ export EXPECTED_SHA="$(git rev-parse HEAD)"
 FRESH_CHECK=1 bash ci/stand/check.sh
 ```
 
-Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json`, `ipv4.jsonl`, `sdk.jsonl` and `ipv4.log` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
+Both modes require a clean Git checkout and an explicit full `EXPECTED_SHA`. The stand retains `peers.jsonl`, `resolver.jsonl`, `acd.jsonl`, `profile.jsonl`, `proxy.jsonl`, `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json`, `ipv4.jsonl`, `sdk.jsonl`, `live.jsonl`, `live-linux.jsonl`, `live.log` and `ipv4.log` with peer inputs, results and any cache snapshots, plus a `verified` receipt on success. A fresh run is for independent verification. For a retained result, omit `FRESH_CHECK` and provide a new log directory. The regular [check script](ci/stand/check.sh) requires up-to-date outputs and verifies the digests. The [negative suite](ci/stand/negative.sh) edits isolated copies and checks the failing function and obligation. A timeout or missing tool cannot satisfy it.
 
 Run [differential fuzzing](simulator/README.md) separately. For each Go-only target, run `go test ./oracle -run '^$' -fuzz '^FuzzDecode$' -fuzztime 30s -parallel 1` with its exact name. Stand evidence is scoped to the reviewed commit. Hosted CI checks Go and reads the owner's matching status. It does not independently reconstruct control A.
 

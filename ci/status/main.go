@@ -19,7 +19,7 @@ import (
 const (
 	repository = "https://api.github.com/repos/glebvmx/rattler-arp"
 	stand      = "rattler-arp/stand"
-	version    = "v1.1.0"
+	version    = "v1.2.0"
 )
 
 var (
