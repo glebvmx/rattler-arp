@@ -773,3 +773,36 @@ ipv4_envelope e =
 
 abbrev pub ipv4_step : State → Event → State × Action
 ipv4_step s e = cond (ipv4_envelope e) (ethernet_step s e) (s, signal 3)
+
+abbrev pub profile_admissible : Profile → Bool
+profile_admissible f = supported f && not (eqb f.hardware 65535) && leb 1536 f.protocol
+
+abbrev pub link_local : ℕ → Bool
+link_local ip = leb 2851995648 ip && ltb ip 2852061184
+
+abbrev pub encode_endpoint : Packet → ℕ → Option (List ℕ)
+encode_endpoint p v = cond (link_local p.spa)
+    (cond (frame_ok p v)
+        (Some (ether_header (record p { op = 1 }) v ++ bytes p ++ pad v)) None)
+    (encode_frame p v)
+
+abbrev pub endpoint_payload : Event → List ℕ
+endpoint_payload e = let b = e.payload in let part = body b e.key.vlan in
+    cond (ltb (length b) 60) []
+    (elim (decode part) [ None ↦ [] | Some p ↦
+        cond (eqb p.op 2 && link_local p.spa && eqb p.tha e.mac && eqb (mac b 0) 281474976710655)
+             part (frame_payload b e.mac e.key.vlan) ])
+
+abbrev pub endpoint_reply : State → Event → Packet → Action → Action
+endpoint_reply s e p a = cond (eqb a.kind 3 && eqb p.op 1 && eqb p.tpa e.key.ip &&
+    not (eqb p.spa e.key.ip) && ip_ok p.spa && proxy_sender s (on_link e.key p.spa) p.sha)
+    (answer e p) a
+
+abbrev pub endpoint_step : State → Acd → Event → State × (Acd × Action)
+endpoint_step s q e = let r = acd_input q e false in
+    let b = endpoint_payload e in
+    let learned = step s (record e { kind = 6; payload = b }) in
+    cond (ltb e.now s.now) (s, (q, signal 3))
+    (cond (eqb r.1.kind 8) (learned.0, (r.0, elim (decode b) [
+        None ↦ learned.1 | Some p ↦ endpoint_reply learned.0 e p learned.1 ]))
+        (record s { now = e.now }, r))

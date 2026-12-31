@@ -27,7 +27,7 @@ fn key(b: &[u8], i: &mut usize) -> Key {
     }
 }
 
-fn report(s: &State, a: Action, frame: Option<u16>, out: &mut Vec<u8>) {
+fn report(s: &State, a: Action, frame: Option<u16>, endpoint: bool, out: &mut Vec<u8>) {
     out.extend_from_slice(&s.now.to_le_bytes());
     out.push(a.kind);
     out.extend_from_slice(&a.mac.to_le_bytes());
@@ -36,7 +36,7 @@ fn report(s: &State, a: Action, frame: Option<u16>, out: &mut Vec<u8>) {
         Some(p) => {
             match frame {
                 Some(vlan) => {
-                    let f = encode_frame(p, vlan).unwrap();
+                    let f = if endpoint { arp::encode_endpoint(p, vlan) } else { encode_frame(p, vlan) }.unwrap();
                     out.extend_from_slice(&(f.len() as u32).to_le_bytes());
                     out.extend_from_slice(&f);
                 }
@@ -95,7 +95,7 @@ fn codec() {
     io::stdout().write_all(&out).unwrap();
 }
 
-fn profiles() {
+fn profiles(checked: bool) {
     let b = input_bytes();
     let mut i = 0;
     let mut out = Vec::new();
@@ -108,7 +108,8 @@ fn profiles() {
         };
         let n = number(&b, &mut i, 4) as usize;
         assert!(n <= 65535 && i + n <= b.len());
-        match decode_profile(f, &b[i..i+n]) {
+        let decoded = if checked && !arp::profile_admissible(f) { None } else { decode_profile(f, &b[i..i+n]) };
+        match decoded {
             None => out.push(0),
             Some(p) => {
                 out.push(1);
@@ -185,7 +186,7 @@ fn replay_indexed(s: State, b: &[u8], mut i: usize) {
         let frame = if event.kind >= 7 && event.kind <= 9 { Some(event.key.vlan) } else { None };
         let (next, action) = arp::indexed_step(q, &event);
         q = next;
-        report(arp::indexed_view(&q), action, frame, &mut out);
+        report(arp::indexed_view(&q), action, frame, false, &mut out);
         if out.len() >= 65536 {
             io::stdout().write_all(&out).unwrap();
             out.clear();
@@ -211,7 +212,7 @@ fn replay(mode: &str) {
     let mut slot = if mode == "--resolve" {
         Some(Slot { key: key(&b, &mut i), high: 0, pending: false, attempts: 0, sent: false, at: 0 })
     } else { None };
-    let mut detector = if mode == "--acd" {
+    let mut detector = if mode == "--acd" || mode == "--endpoint" {
         let k = key(&b, &mut i);
         let mac = number(&b, &mut i, 8);
         Some(Acd { key: k, mac, phase: 0, at: 0, wait: 0, conflicts: 0, rate_at: 0,
@@ -266,7 +267,9 @@ fn replay(mode: &str) {
                 (state, a)
             }
             (Some(q), _) => {
-                let (state, (r, a)) = acd_step(s, q, &event);
+                let (state, (r, a)) = if mode == "--endpoint" {
+                    arp::endpoint_step(s, q, &event)
+                } else { acd_step(s, q, &event) };
                 detector = Some(r);
                 frame = Some(r.key.vlan);
                 out.extend_from_slice(&r.key.iface.to_le_bytes());
@@ -322,7 +325,7 @@ fn replay(mode: &str) {
             out.extend_from_slice(&replaced.to_le_bytes());
             out.extend_from_slice(&completed.to_le_bytes());
         }
-        report(&s, action, frame, &mut out);
+        report(&s, action, frame, mode == "--endpoint", &mut out);
         if out.len() >= 65536 {
             io::stdout().write_all(&out).unwrap();
             out.clear();
@@ -378,10 +381,11 @@ fn bench() {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 1 { replay(""); }
-    else if args.len() == 2 && (args[1] == "--resolve" || args[1] == "--acd" ||
+    else if args.len() == 2 && (args[1] == "--resolve" || args[1] == "--acd" || args[1] == "--endpoint" ||
             args[1] == "--proxy" || args[1] == "--inspect" || args[1] == "--linux" ||
             args[1] == "--ipv4") { replay(&args[1]); }
-    else if args.len() == 2 && args[1] == "--profile" { profiles(); }
+    else if args.len() == 2 && args[1] == "--profile" { profiles(false); }
+    else if args.len() == 2 && args[1] == "--admissible" { profiles(true); }
     else if args.len() == 2 && args[1] == "--codec" { codec(); }
     else if args.len() == 2 && args[1] == "--bench" { bench(); }
     else if args.len() == 2 && args[1] == "--scale" { scale(); }
@@ -628,7 +632,7 @@ fn replay_core(stream: bool) {
         }
         out.extend_from_slice(&r.replaced.to_le_bytes());
         out.extend_from_slice(&r.completed.to_le_bytes());
-        report(&next, r.action, Some(port.local.vlan), &mut out);
+        report(&next, r.action, Some(port.local.vlan), false, &mut out);
         *state = Some(next);
         if stream {
             core_output(events, &out);

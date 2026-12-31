@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use true, false, ℕ, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.arp.specs use Profile, State, Event, Packet, Action, profile_admissible,
+    endpoint_reply, proxy_sender, on_link, Acd, usable, acd_observe
+
+pub reserved : (f : Profile) → profile_admissible f ≡ true →
+    (f.hardware ≢ 65535) × (1536 ≤ f.protocol)
+reserved f ok = (grind_qf, grind_qf)
+
+pub denied : (s : State) (e : Event) (p : Packet) (a : Action) →
+    proxy_sender s (on_link e.key p.spa) p.sha ≡ false → endpoint_reply s e p a ≡ a
+denied s e p a blocked = grind_qf
+
+pub probe : (q : Acd) (t : ℕ) (p : Packet) → usable q ≡ true →
+    p.op ≡ 1 → p.spa ≡ 0 → p.tpa ≡ q.key.ip → p.sha ≢ q.mac →
+    (acd_observe q t false p true).1.kind ≡ 6
+probe q t p h1 h2 h3 h4 h5 = grind_qf
