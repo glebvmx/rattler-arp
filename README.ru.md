@@ -1,8 +1,17 @@
-# rattler-arp
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/qedran-dark.svg">
+  <img src="assets/qedran-light.svg" width="360" alt="QEDRAN — Quod Erat Demonstrandum.">
+</picture>
+
+# ARP для Ethernet и IPv4
+
+[Qedran](https://github.com/glebvmx/rattler) · **Designed for AI. Verified by mathematics.**
+
+Результаты AnTT ограничены указанными свойствами и допущениями. Полная корректность компилятора остаётся открытым вопросом.
 
 [English](README.md) · [Архитектура](DESIGN.md) · [Доказательства](PROOFS.md) · [Симулятор](simulator/README.md) · [Замеры](benchmark/results/measurements.md) · [Дорожная карта](ROADMAP.md)
 
-Детерминированная библиотека Ethernet/IPv4 ARP. [Ядро Rattler](src/lib.rt) обрабатывает 28 байт ARP, ведёт кеш по интерфейсам и VLAN, ищет соседей и формирует пакеты. Контракты проверяет [AnTT](PROOFS.md). Независимая модель на Go сверяет поведение исполняемого файла на последовательностях событий.
+Детерминированная библиотека Ethernet/IPv4 ARP. [Ядро Qedran](src/lib.rt) обрабатывает 28 байт ARP, ведёт кеш по интерфейсам и VLAN, ищет соседей и формирует пакеты. Контракты проверяет [AnTT](PROOFS.md). Независимая модель на Go сверяет поведение исполняемого файла на последовательностях событий.
 
 **v1.4.0 · [Единый runtime хоста](HOST.md#unified-runtime).** Один проверенный процесс Rattler обслуживает одно поколение интерфейса в заданных VRF и VLAN. Он проверяет переходы ACD, разрешение адресов и Proxy ARP. Для уже назначенного адреса доступен режим DHCP-инспекции. Go хранит последний пакет и возвращает незавершённые билеты при остановке. [Следующий этап](ROADMAP.md) — длительная работа в Linux.
 
