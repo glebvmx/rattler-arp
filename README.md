@@ -9,7 +9,7 @@
 
 AnTT results apply only to the stated properties and assumptions. Full compiler correctness remains open.
 
-[Русский](README.ru.md) · [Design](DESIGN.md) · [Proofs](PROOFS.md) · [Simulator](simulator/README.md) · [Measurements](benchmark/results/measurements.md) · [Roadmap](ROADMAP.md)
+[Design](DESIGN.md) · [Proofs](PROOFS.md) · [Simulator](simulator/README.md) · [Measurements](benchmark/results/measurements.md) · [Roadmap](ROADMAP.md)
 
 A deterministic ARP library for Ethernet/IPv4. The [Qedran core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
