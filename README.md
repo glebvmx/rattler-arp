@@ -1,8 +1,17 @@
-# rattler-arp
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/qedran-dark.svg">
+  <img src="assets/qedran-light.svg" width="360" alt="QEDRAN — Quod Erat Demonstrandum.">
+</picture>
 
-[Русский](README.ru.md) · [Design](DESIGN.md) · [Proofs](PROOFS.md) · [Simulator](simulator/README.md) · [Measurements](benchmark/results/measurements.md) · [Roadmap](ROADMAP.md)
+# ARP for Ethernet and IPv4
 
-A deterministic ARP library for Ethernet/IPv4. The [Rattler core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
+[Qedran](https://github.com/glebvmx/rattler) · **Designed for AI. Verified by mathematics.**
+
+AnTT results apply only to the stated properties and assumptions. Full compiler correctness remains open.
+
+[Design](DESIGN.md) · [Proofs](PROOFS.md) · [Simulator](simulator/README.md) · [Measurements](benchmark/results/measurements.md) · [Roadmap](ROADMAP.md)
+
+A deterministic ARP library for Ethernet/IPv4. The [Qedran core](src/lib.rt) decodes 28-byte payloads, learns scoped bindings, resolves lookups and emits packets for an adapter to send. [AnTT](PROOFS.md) checks its contracts. An independent Go model checks the executable on replayed events.
 
 **v1.4.0 · [Unified host runtime](HOST.md#unified-runtime).** Use one verified worker per link lifetime. Schedule address and neighbor timers, keep the newest datagram and reconcile pending tickets on loss. Choose ACD with proxy policy or DHCP inspection for a configured address. The [standalone roadmap](ROADMAP.md) targets long-running Linux operation next.
 

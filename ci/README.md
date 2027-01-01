@@ -5,6 +5,11 @@
 require the project documents, clean Go formatting, `go vet ./...` and
 `go test -count=1 ./...` with Go 1.27.5.
 
+During the rename, the workflow and its status reader accept only
+`glebvmx/rattler-arp` and `glebvmx/arp` with repository ID `1518105020`.
+The reader uses the event repository directly and refuses redirects.
+Keep the existing status context and published archive names unchanged.
+
 Before merging, verify that the reviewed head includes the current `main`.
 If the base has advanced, update the branch and repeat review and checks on
 the new head. Require an unchanged base and an exact head at merge time.
