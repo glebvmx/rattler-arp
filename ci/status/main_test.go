@@ -9,6 +9,27 @@ import (
 	"testing"
 )
 
+const repository = "https://api.github.com/repos/glebvmx/arp"
+
+func TestRepositoryURL(t *testing.T) {
+	for _, name := range []string{"glebvmx/rattler-arp", "glebvmx/arp"} {
+		url, err := repositoryURL(name, "1518105020")
+		if err != nil || url != "https://api.github.com/repos/"+name {
+			t.Fatalf("unexpected endpoint for %q: %q, %v", name, url, err)
+		}
+		for _, id := range []string{"", "1518105021"} {
+			if _, err := repositoryURL(name, id); err == nil {
+				t.Fatalf("accepted %q with ID %q", name, id)
+			}
+		}
+	}
+	for _, name := range []string{"", "other/arp", "glebvmx/ARP", "glebvmx/arp/..", "glebvmx/arp-test"} {
+		if _, err := repositoryURL(name, "1518105020"); err == nil {
+			t.Fatalf("accepted repository %q", name)
+		}
+	}
+}
+
 type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -57,7 +78,7 @@ func TestCheck(t *testing.T) {
 				}
 				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
-			ok, err := api{context.Background(), client, "test"}.check(sha, want)
+			ok, err := api{context.Background(), client, "test", repository}.check(sha, want)
 			if page != 2 || ok != tc.ok || (err != nil) != tc.fails {
 				t.Fatalf("page %d, ok %t, err %v", page, ok, err)
 			}
@@ -73,7 +94,7 @@ func TestInvalidInput(t *testing.T) {
 	for _, tc := range []struct{ token, sha string }{
 		{"test", "main"}, {"test", strings.Repeat("a", 39)}, {"", strings.Repeat("a", 40)},
 	} {
-		if ok, err := (api{context.Background(), client, tc.token}).check(tc.sha, ""); ok || err == nil {
+		if ok, err := (api{context.Background(), client, tc.token, repository}).check(tc.sha, ""); ok || err == nil {
 			t.Fatal("accepted invalid input")
 		}
 	}
@@ -148,7 +169,7 @@ func TestReservation(t *testing.T) {
 				}
 				return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
-			a := api{context.Background(), client, "test"}
+			a := api{context.Background(), client, "test", repository}
 			err := a.reserve(sha, tc.id, "77")
 			if (err == nil) != tc.ok || (tc.ok && len(responses) != 0) {
 				t.Fatalf("reservation check returned %v", err)

@@ -17,9 +17,8 @@ import (
 )
 
 const (
-	repository = "https://api.github.com/repos/glebvmx/rattler-arp"
-	stand      = "rattler-arp/stand"
-	version    = "v1.4.0"
+	stand   = "rattler-arp/stand"
+	version = "v1.4.0"
 )
 
 var (
@@ -42,17 +41,25 @@ func (a attribution) owner(c creator) bool {
 		a.App == nil && a.PerformedViaGitHubApp == nil
 }
 
+func repositoryURL(name, id string) (string, error) {
+	if id != "1518105020" || (name != "glebvmx/rattler-arp" && name != "glebvmx/arp") {
+		return "", errors.New("unexpected ARP repository")
+	}
+	return "https://api.github.com/repos/" + name, nil
+}
+
 type api struct {
-	ctx    context.Context
-	client *http.Client
-	token  string
+	ctx        context.Context
+	client     *http.Client
+	token      string
+	repository string
 }
 
 func (a api) get(path string, target any) error {
 	if a.token == "" {
 		return errors.New("missing token")
 	}
-	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, repository+path, nil)
+	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, a.repository+path, nil)
 	if err != nil {
 		return err
 	}
@@ -228,7 +235,11 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 	defer cancel()
-	a := api{ctx, client, os.Getenv("GITHUB_TOKEN")}
+	repository, err := repositoryURL(os.Getenv("GITHUB_REPOSITORY"), os.Getenv("GITHUB_REPOSITORY_ID"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	a := api{ctx, client, os.Getenv("GITHUB_TOKEN"), repository}
 	if *reservation {
 		if err := a.reserve(sha, os.Getenv("DRAFT_ID"), os.Getenv("GITHUB_RUN_ID")); err != nil {
 			log.Fatal(err)
