@@ -5,7 +5,7 @@
 
 # ARP for Ethernet and IPv4
 
-[Qedran](https://github.com/glebvmx/rattler) · **Designed for AI. Verified by mathematics.**
+[Qedran](https://github.com/glebvmx/qedran) · **Designed for AI. Verified by mathematics.**
 
 AnTT results apply only to the stated properties and assumptions. Full compiler correctness remains open.
 
@@ -21,7 +21,7 @@ A deterministic ARP library for Ethernet/IPv4. The [Qedran core](src/lib.rt) dec
 
 **v1.3.0 · [Differential replay](DIFFERENTIAL.md).** Run `arp-shadow -diff` on a version 1 capture. The report identifies the input and worker by digest and lists differing decision fields for each event. Five offline histories cover renewal, loss, retries, timeout, VRF moves and policy changes.
 
-**v1.2.0 · [Live shadow receiver](LIVE.md).** Feed ordered copies and independent decisions to `arp-shadow -live`. A gap stops comparison until a fresh epoch. The Linux stand checks disconnect and continued service by the existing owner. See the [separate Rattler NOS evaluation](ROADMAP.md#optional-consumer-evaluation).
+**v1.2.0 · [Live shadow receiver](LIVE.md).** Feed ordered copies and independent decisions to `arp-shadow -live`. A gap stops comparison until a fresh epoch. The Linux stand checks disconnect and continued service by the existing owner. See the [separate Qedran NOS evaluation](ROADMAP.md#optional-consumer-evaluation).
 
 **v1.1.0 · [Go Core SDK](SDK.md).** Open one local worker, step through events and close the session. Each reply is checked against the Go model. The host retains all packet and neighbor authority. See the [roadmap through v2.0.0](ROADMAP.md#integration-roadmap-through-v200).
 
@@ -54,7 +54,7 @@ go test -count=1 ./oracle
 go test -count=1 ./...
 ```
 
-The second command skips worker-dependent tests unless `ARP_WORKER` is set. These Go checks alone do not establish a Rattler proof.
+The second command skips worker-dependent tests unless `ARP_WORKER` is set. These Go checks alone do not establish a Qedran proof.
 
 ## Run the checked worker
 

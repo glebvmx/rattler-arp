@@ -7,7 +7,7 @@ The [library](src/lib.rt) implements the [AnTT model](specs/Lib.antt) as a deter
 ## Data flow
 
 ```text
-adapter     ->  event + monotonic time  ->  Rattler step  ->  next state + actions
+adapter     ->  event + monotonic time  ->  Qedran step  ->  next state + actions
                    |                              |
                    +----> independent Go oracle --+----> compare after every event
 ```
@@ -230,9 +230,9 @@ The [standalone adapter](CORE.md) implements the [accepted offline format](ROADM
 
 The [LAN renewal replay](CORE.md#lan-renewal-trace) checks a source-derived path against the isolated Linux IPv4 stack. Multi-port and lifecycle cases use synthetic captures. No Core API or deployment has been verified.
 
-## Planned Rattler NOS adapter
+## Planned Qedran NOS adapter
 
-Rattler NOS is a potential consumer of the released API. Its evaluation follows the [separate consumer plan](ROADMAP.md#optional-consumer-evaluation). The following requirements apply to any such adapter.
+Qedran NOS is a potential consumer of the released API. Its evaluation follows the [separate consumer plan](ROADMAP.md#optional-consumer-evaluation). The following requirements apply to any such adapter.
 
 - **Ownership.** The caller supplies a stable routing-instance identity, interface generation, ingress VLAN and local IPv4/MAC configuration. Keep a separate state per VRF. Reset scoped state before reusing an interface ID or moving it between VRFs.
 - **Ordering.** Give each state a single writer. Serialize network events, control-plane configuration and timers. Treat interface deletion, trust changes and local address changes as control-plane events. Never derive administrative privileges from packet contents.

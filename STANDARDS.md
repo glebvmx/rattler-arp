@@ -1,6 +1,6 @@
 # ARP source review for v1.3.1 and v1.3.2
 
-[Requirement matrix](CONFORMANCE.md) · [Baseline v1.3.0](https://github.com/glebvmx/rattler-arp/commit/79f59f0debd5a158b1ab6986a4e50b25eb935454) · [network-specs manifest](https://github.com/glebvmx/network-specs/blob/f6e99fe8e9e08a558b3f3fe3c9501f1ebd4ba1d2/SHA256SUMS)
+[Requirement matrix](CONFORMANCE.md) · [Baseline v1.3.0](https://github.com/glebvmx/arp/commit/79f59f0debd5a158b1ab6986a4e50b25eb935454) · [network-specs manifest](https://github.com/glebvmx/network-specs/blob/f6e99fe8e9e08a558b3f3fe3c9501f1ebd4ba1d2/SHA256SUMS)
 
 The read-only snapshot at `f6e99fe8e9e08a558b3f3fe3c9501f1ebd4ba1d2` passed its checksum manifest. All seven [upstream digests](https://github.com/glebvmx/network-specs/blob/f6e99fe8e9e08a558b3f3fe3c9501f1ebd4ba1d2/catalog/sources.json) matched on 2026-12-31 UTC. The two full-text RFCs are IPv6 and TCP. The [requirements](https://github.com/glebvmx/network-specs/blob/f6e99fe8e9e08a558b3f3fe3c9501f1ebd4ba1d2/requirements/README.md) cover RSTP. The IANA protocol-number CSV describes the IP header field. Use the separate ARP and IEEE tables linked in the matrix for link-layer assignments.
 

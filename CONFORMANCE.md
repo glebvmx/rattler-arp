@@ -83,7 +83,7 @@ Read each verdict within its named profile. PASS means executable evidence for t
 
 ## Changes since v1.3.1
 
-[Previous matrix](https://github.com/glebvmx/rattler-arp/blob/v1.3.1/CONFORMANCE.md) · [Host integration](HOST.md) · [Migration](API.md#optional-endpoint-and-profile-admission)
+[Previous matrix](https://github.com/glebvmx/arp/blob/v1.3.1/CONFORMANCE.md) · [Host integration](HOST.md) · [Migration](API.md#optional-endpoint-and-profile-admission)
 
 * W11 and A10 now use the same ACD transition as W10 and A09. Exercise a zero-SPA Probe under strict learning and permitted Requests with full capacity or zero TTL. The old detector rejected both. ACD now replies without forcing a cache write. Direct cache operations, inspection and Core retain their own admission policies.
 * A15 now uses the Link-Local broadcast rule in both encoders. A unicast THA stays in the ARP payload. A broadcast Reply with Link-Local SPA can be received when its THA is local. [Tests](simulator/endpoint_test.go) exercise both entry points.

@@ -12,18 +12,16 @@ import (
 const repository = "https://api.github.com/repos/glebvmx/arp"
 
 func TestRepositoryURL(t *testing.T) {
-	for _, name := range []string{"glebvmx/rattler-arp", "glebvmx/arp"} {
-		url, err := repositoryURL(name, "1518105020")
-		if err != nil || url != "https://api.github.com/repos/"+name {
-			t.Fatalf("unexpected endpoint for %q: %q, %v", name, url, err)
-		}
-		for _, id := range []string{"", "1518105021"} {
-			if _, err := repositoryURL(name, id); err == nil {
-				t.Fatalf("accepted %q with ID %q", name, id)
-			}
+	url, err := repositoryURL("glebvmx/arp", "1518105020")
+	if err != nil || url != repository {
+		t.Fatalf("unexpected endpoint: %q, %v", url, err)
+	}
+	for _, id := range []string{"", "1518105021"} {
+		if _, err := repositoryURL("glebvmx/arp", id); err == nil {
+			t.Fatalf("accepted ID %q", id)
 		}
 	}
-	for _, name := range []string{"", "other/arp", "glebvmx/ARP", "glebvmx/arp/..", "glebvmx/arp-test"} {
+	for _, name := range []string{"", "glebvmx/rattler-arp", "other/arp", "glebvmx/ARP", "glebvmx/arp/..", "glebvmx/arp-test"} {
 		if _, err := repositoryURL(name, "1518105020"); err == nil {
 			t.Fatalf("accepted repository %q", name)
 		}
@@ -39,7 +37,7 @@ func (f transport) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestCheck(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	want := "proofs=" + strings.Repeat("ab", 32)
-	success := `{"context":"rattler-arp/stand","state":"success","description":"` + want +
+	success := `{"context":"arp/stand","state":"success","description":"` + want +
 		`","creator":{"login":"glebvmx","type":"User","id":40228716}}`
 	with := func(old, replacement string) string {
 		return strings.Replace(success, old, replacement, 1)
@@ -51,6 +49,7 @@ func TestCheck(t *testing.T) {
 		{"success", success, true, false},
 		{"unrelated", `{"context":"other"},` + success, true, false},
 		{"missing", "", false, false},
+		{"retired context", with("arp/stand", "rattler-arp/stand"), false, false},
 		{"pending", with("success", "pending") + "," + success, false, false},
 		{"failed", with("success", "failure") + "," + success, false, true},
 		{"unknown", with("success", "unknown"), false, true},

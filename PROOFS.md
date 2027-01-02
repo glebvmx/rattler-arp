@@ -2,21 +2,21 @@
 
 [Design](DESIGN.md) · [Toolchain digests](ci/stand/compiler.sha256) · [Result digests](ci/stand/proofs.sha256) · [CI procedure](ci/README.md)
 
-The [Rattler source revision](https://github.com/glebvmx/rattler-arp/commit/de7fbb8e204c9bdd4ba08ca49137b237c6846c60) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
+The [Rattler source revision](https://github.com/glebvmx/arp/commit/de7fbb8e204c9bdd4ba08ca49137b237c6846c60) passed the normal Bazel proof targets on Linux x86-64 with control A. The library uses `#![total]`. Its representation clauses relate concrete packets, state, events and actions to the [AnTT model](specs/Lib.antt). The [step contract](src/lib.rt#L460-L466) fixes the entire returned state and action.
 
 The stand compared the toolchain copy selected by Bazel with the pinned executable, checked the library contracts, typing and theorem artifacts, and compared the worker byte for byte with its verdict. No project axioms or proof exemptions are enabled. The worker verdict has no nonempty axiom list. An incremental development check is insufficient for this record.
 
 ## Unified runtime
 
-The [v1.4.0 worker inputs](https://github.com/glebvmx/rattler-arp/commit/500dccecf2351ba9e47e66191f6e557b964bc288) add a private host stream. Library contracts, typing and theorem digests are unchanged from v1.3.2. The [worker and verdict](ci/stand/proofs.sha256) share a new digest. The 58 negative controls continue to cover the underlying library. [Runtime tests](host/runtime_test.go) and the independent Go comparison cover composition, scheduling and packet retirement. These are executable checks. AnTT does not prove the host event loop.
+The [v1.4.0 worker inputs](https://github.com/glebvmx/arp/commit/500dccecf2351ba9e47e66191f6e557b964bc288) add a private host stream. Library contracts, typing and theorem digests are unchanged from v1.3.2. The [worker and verdict](ci/stand/proofs.sha256) share a new digest. The 58 negative controls continue to cover the underlying library. [Runtime tests](host/runtime_test.go) and the independent Go comparison cover composition, scheduling and packet retirement. These are executable checks. AnTT does not prove the host event loop.
 
 ## Host coverage
 
-The [v1.3.2 inputs](https://github.com/glebvmx/rattler-arp/commit/68fc2004711739bfc9d3ae7702e3503b8ee5f391) unify the ACD transitions and encoders. The [ACD proofs](proofs/Acd.antt) now reason about the common receive result. P58 covers the active observation branch. The [Go host functions](HOST.md) have executable tests and no AnTT claim.
+The [v1.3.2 inputs](https://github.com/glebvmx/arp/commit/68fc2004711739bfc9d3ae7702e3503b8ee5f391) unify the ACD transitions and encoders. The [ACD proofs](proofs/Acd.antt) now reason about the common receive result. P58 covers the active observation branch. The [Go host functions](HOST.md) have executable tests and no AnTT claim.
 
 ## Optional endpoint
 
-The [v1.3.1 inputs](https://github.com/glebvmx/rattler-arp/commit/49a22f24b22b7afa8f434822b43a210286408637) add endpoint and admission contracts, new worker modes and new [digests](ci/stand/proofs.sha256). The [endpoint tests](simulator/endpoint_test.go) additionally check cache pressure, broadcast destination, THA and legacy behavior. The Go and Linux tests supply executable evidence for the [matrix](CONFORMANCE.md). No theorem certifies an RFC as a whole.
+The [v1.3.1 inputs](https://github.com/glebvmx/arp/commit/49a22f24b22b7afa8f434822b43a210286408637) add endpoint and admission contracts, new worker modes and new [digests](ci/stand/proofs.sha256). The [endpoint tests](simulator/endpoint_test.go) additionally check cache pressure, broadcast destination, THA and legacy behavior. The Go and Linux tests supply executable evidence for the [matrix](CONFORMANCE.md). No theorem certifies an RFC as a whole.
 
 ## Live shadow receiver
 
@@ -26,7 +26,7 @@ The [v1.2.0 observer](LIVE.md) reuses the v1.1.0 worker and all six result diges
 
 ## Core streaming runtime
 
-The [v1.1.0 worker](https://github.com/glebvmx/rattler-arp/commit/e093b27f5085279738178143e823738a416e5f1f) adds a framed driver. It calls the same `core_step` and `core_cancel` transitions as batch replay. The library, AnTT inputs and three library result digests are unchanged from v1.0.0. P46–P52 cover the modeled Core transitions. The process lifetime, framing, sequence checks, Go integration, scheduling, cancellation and resource limits are tested separately. The SDK checks every addressed port snapshot against the Go oracle. See the [SDK tests](core/sdk_test.go) and [failure tests](core/runtime_test.go).
+The [v1.1.0 worker](https://github.com/glebvmx/arp/commit/e093b27f5085279738178143e823738a416e5f1f) adds a framed driver. It calls the same `core_step` and `core_cancel` transitions as batch replay. The library, AnTT inputs and three library result digests are unchanged from v1.0.0. P46–P52 cover the modeled Core transitions. The process lifetime, framing, sequence checks, Go integration, scheduling, cancellation and resource limits are tested separately. The SDK checks every addressed port snapshot against the Go oracle. See the [SDK tests](core/sdk_test.go) and [failure tests](core/runtime_test.go).
 
 ## Obligations
 
@@ -115,23 +115,23 @@ The [resolver contract](src/lib.rt#L669) covers one persistent slot. The trace p
 
 ## Tested separately
 
-At [test revision 702d446](https://github.com/glebvmx/rattler-arp/commit/702d446df5d9f0e4b84dff23a20b7f655fa71378), the v1 suite compared 20,000 events with the Go oracle, exercised six two-way peer scenarios and replayed five actions from an isolated Linux reference. Separate 30-second fuzz sessions completed 1,224,230 executions of `FuzzIPv4Step` and 5,762 of `FuzzIPv4Worker` with no failure. See the [independent review, controls and evidence](VERIFICATION.md).
+At [test revision 702d446](https://github.com/glebvmx/arp/commit/702d446df5d9f0e4b84dff23a20b7f655fa71378), the v1 suite compared 20,000 events with the Go oracle, exercised six two-way peer scenarios and replayed five actions from an isolated Linux reference. Separate 30-second fuzz sessions completed 1,224,230 executions of `FuzzIPv4Step` and 5,762 of `FuzzIPv4Worker` with no failure. See the [independent review, controls and evidence](VERIFICATION.md).
 
 The [shadow comparison suite](simulator/core_test.go) checked 20,480 events with the Go oracle, including overlapping port identities in different VRFs. [Five synthetic peer cases](simulator/core_peers_test.go) used worker frames, checked retirement and replayed input prefixes through recovery. The [CLI test](cmd/arp-shadow/main_test.go) detected six deliberate differences in the reference decisions. In a separate AnTT trial, treating a delivery in the current generation as necessarily stale left an unsolved goal.
 
-Two 30-second [fuzz runs](https://github.com/glebvmx/rattler-arp/commit/f26b503f276e68a2f9a1f5665ec2e69e6c9d3852) completed without a mismatch. FuzzCoreWorker ran 41,532 inputs and FuzzCoreStep ran 1,523,490. These checks used synthetic inputs.
+Two 30-second [fuzz runs](https://github.com/glebvmx/arp/commit/f26b503f276e68a2f9a1f5665ec2e69e6c9d3852) completed without a mismatch. FuzzCoreWorker ran 41,532 inputs and FuzzCoreStep ran 1,523,490. These checks used synthetic inputs.
 
 The [LAN renewal trace](CORE.md#lan-renewal-trace) reproduced six events on isolated Linux. The shadow worker agreed with Go and both reference frames matched the kernel. Flipping a padding byte in the expected reply produced exactly one difference at event 6. The test accepts a queued retransmission only if it matches the original Linux request byte for byte. The replay covers the first request and the reply. This test checks a reconstruction. [Owner acceptance](ROADMAP.md#offline-acceptance) applies only to offline comparison.
 
 The [indexed differential tests](simulator/indexed_test.go) compared 20,000 events with the Go oracle and checked byte-for-byte transcript equality against the original worker mode. Tests also sampled a full 4,096-row trusted list and rejected over-limit headers. Four [peer exchanges](simulator/indexed_peers_test.go) covered policy, collisions, table pressure, a MAC change and recovery at exact expiry. In a separate trial, tightening the storage bound to 16,383 left a proof obligation unsolved.
 
-A 30-second run of [FuzzIndexedWorker](https://github.com/glebvmx/rattler-arp/commit/7faadbd4bf004d93915e80f85a037de837cf8480) completed 12,825 executions without a mismatch. The [cache measurements](benchmark/scale/README.md) report observed latency, throughput and RSS under specific workloads.
+A 30-second run of [FuzzIndexedWorker](https://github.com/glebvmx/arp/commit/7faadbd4bf004d93915e80f85a037de837cf8480) completed 12,825 executions without a mismatch. The [cache measurements](benchmark/scale/README.md) report observed latency, throughput and RSS under specific workloads.
 
 The [Linux session suite](simulator/session_test.go) checks 20,000 transitions on untagged Ethernet and VLANs 0, 100 and 4094, including the complete cache, session identity, time, action and worker bytes. It covers stale and future input, invalid rebinds, time regression, malformed data and generation exhaustion. A separate trial changed the stale-event theorem to include the current generation. AnTT rejected it at a current fence.
 
 The [Linux peer suite](linuxarp/peers_linux_test.go) uses two disposable network namespaces and a veth pair. On the stand, an untagged endpoint and a VLAN 100 endpoint each exchanged requests and replies with the Linux IPv4 stack. An endpoint configured for VLAN 101 rejected the request and the peer stayed `INCOMPLETE`. After recovery the worker returned the kernel peer's MAC and `ip neigh` reported the worker MAC. New ports started cold after restart, IPv4 addition and deletion, and link deletion followed by recreation at index 777. The [socket tests](linuxarp/socket_linux_test.go) cover short or stacked captures and VLAN metadata. The [notification tests](linuxarp/netlink_linux_test.go) include synthetic loss and malformed input.
 
-Four single-worker fuzz runs with a 30-second budget each completed without a finding on the [session code](https://github.com/glebvmx/rattler-arp/commit/02dcf0c2fae1170fa254ef6fe204087fa34194a5). `FuzzSessionStep` ran 1,585,537 executions, `FuzzSessionWorker` ran 64,543, `FuzzCapture` ran 1,351,635 and `FuzzNotices` ran 1,317,438. Only the session worker target invokes the Rattler executable.
+Four single-worker fuzz runs with a 30-second budget each completed without a finding on the [session code](https://github.com/glebvmx/arp/commit/02dcf0c2fae1170fa254ef6fe204087fa34194a5). `FuzzSessionStep` ran 1,585,537 executions, `FuzzSessionWorker` ran 64,543, `FuzzCapture` ran 1,351,635 and `FuzzNotices` ran 1,317,438. Only the session worker target invokes the Rattler executable.
 
 The [inspection suite](simulator/inspection_test.go) compares the full returned lease table, version, budget, clock, action, frame and cache against Go. It covers all four combinations of port trust and strict policy with 5,000 events each. Boundaries include 256 versus 257 leases, maximum version and expiry exactly at the maximum clock. [Five exchanges](simulator/inspection_peers_test.go) exercise lease expiry before cache TTL, replacement and withdrawal, trusted ingress with strict and static policy, malformed input, exhaustion and recovery at the next second. The lease publisher is a fixture. No live DHCP or forwarding integration was exercised.
 
@@ -141,13 +141,13 @@ The [ACD peer tests](simulator/acd_peers_test.go) exchange actual worker frames.
 
 In the unpublished v0.4.0 candidate, Begin started a 60-second window. A delayed first probe followed by link reset and zero jitter on another address could reduce the actual interval to 59 seconds. The [regression](simulator/acd_peers_test.go) failed on that candidate at event 24. The fix records the first transmission time and preserves it on reset. The [Go test](oracle/acd_test.go) also covers a poll delayed by 120 seconds.
 
-On [the corrected revision](https://github.com/glebvmx/rattler-arp/commit/30a5bbd6590109ffeb9389cf12b8289dfaf640bd), the first probes in that scenario occur at 66,019 ms and 126,019 ms. The detector rejected attempts at 125,019 and 126,018 ms. Single-worker fuzz runs with 30-second budgets completed without reported failures, with 1,299,348 executions of `FuzzACD` and 34,231 of `FuzzACDWorker`.
+On [the corrected revision](https://github.com/glebvmx/arp/commit/30a5bbd6590109ffeb9389cf12b8289dfaf640bd), the first probes in that scenario occur at 66,019 ms and 126,019 ms. The detector rejected attempts at 125,019 and 126,018 ms. Single-worker fuzz runs with 30-second budgets completed without reported failures, with 1,299,348 executions of `FuzzACD` and 34,231 of `FuzzACDWorker`.
 
-At [pre-fix test revision 9c7c06a](https://github.com/glebvmx/rattler-arp/commit/9c7c06a990376895c7c165c43b56761122a94a7a), 30-second single-worker runs completed without a reported failure. Go `FuzzACD` ran 1,040,787 executions and differential `FuzzACDWorker` ran 32,957. These observations apply to the sampled traces.
+At [pre-fix test revision 9c7c06a](https://github.com/glebvmx/arp/commit/9c7c06a990376895c7c165c43b56761122a94a7a), 30-second single-worker runs completed without a reported failure. Go `FuzzACD` ran 1,040,787 executions and differential `FuzzACDWorker` ran 32,957. These observations apply to the sampled traces.
 
 The [resolver peer tests](simulator/resolver_peers_test.go) drop the first request, delay a reply, reject a substituted VLAN and an unlisted sender, revalidate at TTL, replace a pending packet, exercise a MAC change and deliver a reply after timeout. The [resolver comparison](simulator/resolver_test.go) checks 10,000 seeded events in addition to invalid slot keys, including near the maximum timestamp. Each event compares the returned slot, retired IDs, clock, action, frame bytes and cache to the independent Go implementation.
 
-At [test revision 1792d4d](https://github.com/glebvmx/rattler-arp/commit/1792d4d69acb6681a177970885ad8f4721090cf1), 30-second single-worker fuzz runs completed without a reported failure. Go `FuzzResolve` ran 1,217,296 executions and differential `FuzzResolverWorker` ran 52,071. The counts describe sampled executions.
+At [test revision 1792d4d](https://github.com/glebvmx/arp/commit/1792d4d69acb6681a177970885ad8f4721090cf1), 30-second single-worker fuzz runs completed without a reported failure. Go `FuzzResolve` ran 1,217,296 executions and differential `FuzzResolverWorker` ran 52,071. The counts describe sampled executions.
 
 The [two-peer test](simulator/peers_test.go) feeds real worker output into the next worker. Both endpoints use strict mode. It checks a complete request, reply, lookup, exact expiry and rejection of a substituted VLAN. Each receiver continues the same trace with a correct frame, learns the binding and returns a hit. The worker uses a batch protocol, so the client replays its deterministic first request and compares its bytes before processing the reply. These are software endpoints. There is no NIC or live network in this test.
 
@@ -155,7 +155,7 @@ The [Ethernet vectors](simulator/ethernet_test.go) use literal headers and paylo
 
 The executable harness compared two seeded replays of 100,000 events each (seeds 1 and 826), half strict and half permissive. It checked the clock, actions, transmitted bytes and every cache entry after each step. Cache comparison is by key, with duplicate rejection. All eight action categories occurred under both policies. The [codec suite](simulator/codec_test.go) compared 2,312 records, including malformed lengths, swapped bytes, extreme fields, requests, replies and announcements. The [fixed wire examples](oracle/packet_test.go) are project-authored from the [RFC 826 format](https://www.rfc-editor.org/rfc/rfc826.html).
 
-The [v0.2.0 test suite](https://github.com/glebvmx/rattler-arp/commit/f646ee2fcef59957dc1ba1a6badbe08a674f9791) ran three fuzz targets with a 30-second budget each and one worker. All completed without a reported failure.
+The [v0.2.0 test suite](https://github.com/glebvmx/arp/commit/f646ee2fcef59957dc1ba1a6badbe08a674f9791) ran three fuzz targets with a 30-second budget each and one worker. All completed without a reported failure.
 
 | Target | Executions |
 | --- | ---: |
@@ -163,7 +163,7 @@ The [v0.2.0 test suite](https://github.com/glebvmx/rattler-arp/commit/f646ee2fce
 | Differential FuzzEthernet | 25,576 |
 | Differential FuzzWorker | 34,934 |
 
-The following five 30-second Go fuzz runs are historical results from the [v0.1.0 test suite](https://github.com/glebvmx/rattler-arp/commit/e2e20044b7aafe8f6beafec63433945dac3f360a). They found no discrepancy in the sampled inputs. Counts are observations, not coverage guarantees. Worker fuzzing includes the process boundary.
+The following five 30-second Go fuzz runs are historical results from the [v0.1.0 test suite](https://github.com/glebvmx/arp/commit/e2e20044b7aafe8f6beafec63433945dac3f360a). They found no discrepancy in the sampled inputs. Counts are observations, not coverage guarantees. Worker fuzzing includes the process boundary.
 
 | Target | Executions |
 | --- | ---: |
@@ -177,7 +177,7 @@ The following five 30-second Go fuzz runs are historical results from the [v0.1.
 
 ## Reproduce the checks
 
-Use a reviewed, clean checkout on Linux x86-64 with AVX2, Bash, GCC, Git, Go 1.27.5 and Bazel 9.3.1. Read the [Rattler build requirements](https://github.com/glebvmx/rattler/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/BUILD.md) and [control A recovery procedure](https://github.com/glebvmx/rattler/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/RECOVERY.md#restore-control-a). Supply the retained executables in the pinned source tree and a populated Bazel repository cache. Provide [the isolated Linux test environment](simulator/README.md#linux-sessions) with iproute2, util-linux, veth and VLAN support. These external inputs are not bundled. Full stand verification depends on access to them.
+Use a reviewed, clean checkout on Linux x86-64 with AVX2, Bash, GCC, Git, Go 1.27.5 and Bazel 9.3.1. Read the [Rattler build requirements](https://github.com/glebvmx/qedran/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/BUILD.md) and [control A recovery procedure](https://github.com/glebvmx/qedran/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/RECOVERY.md#restore-control-a). Supply the retained executables in the pinned source tree and a populated Bazel repository cache. Provide [the isolated Linux test environment](simulator/README.md#linux-sessions) with iproute2, util-linux, veth and VLAN support. These external inputs are not bundled. Full stand verification depends on access to them.
 
 ```sh
 export RATTLE_ROOT=/absolute/path/to/rattler/rattle
@@ -194,4 +194,4 @@ Run [differential fuzzing](simulator/README.md) separately. For each Go-only tar
 
 ## Trusted base
 
-Review [Rattler's threat model](https://github.com/glebvmx/rattler/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/rattle/docs/THREAT_MODEL.md). Trust assumptions include specification adequacy, source-to-MIR lowering, contract interpretation, AnTT's kernel, elaboration and caches, compiler bootstrap, standard library contracts, build driver and machine models. Resource exhaustion remains possible. The worker has no functional I/O theorem. The proofs do not establish the correctness of Go, the simulator protocol, host-provided metadata, network delivery, sender authentication or conformance to every ARP extension.
+Review [Rattler's threat model](https://github.com/glebvmx/qedran/blob/625e6aad8840fc38b11b022cb30f152ca87b94c8/rattle/docs/THREAT_MODEL.md). Trust assumptions include specification adequacy, source-to-MIR lowering, contract interpretation, AnTT's kernel, elaboration and caches, compiler bootstrap, standard library contracts, build driver and machine models. Resource exhaustion remains possible. The worker has no functional I/O theorem. The proofs do not establish the correctness of Go, the simulator protocol, host-provided metadata, network delivery, sender authentication or conformance to every ARP extension.

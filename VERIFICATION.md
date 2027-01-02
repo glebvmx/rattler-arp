@@ -6,7 +6,7 @@ The review and hashes below describe v1.0.0. For v1.1.0 use the [streaming recor
 
 ## Independent source review
 
-A second, read-only reviewer (Codex Duo with OpenAI) inspected the [implementation diff](https://github.com/glebvmx/rattler-arp/compare/f00cf0a32f7324e5e030bff1f61a915fbd56cf78...702d446df5d9f0e4b84dff23a20b7f655fa71378) from v0.9.1 through `702d446df5d9f0e4b84dff23a20b7f655fa71378`. The Rattler and AnTT inputs are in [de7fbb8](https://github.com/glebvmx/rattler-arp/commit/de7fbb8e204c9bdd4ba08ca49137b237c6846c60). The reviewer checked admission, time, proof scope, oracle independence, transcript validation, transfer of worker frames between peers and packaging controls. The reviewer read Git sources and did not execute the tests. This is an independent code review within the project, with no external laboratory or security certification.
+A second, read-only reviewer (Codex Duo with OpenAI) inspected the [implementation diff](https://github.com/glebvmx/arp/compare/f00cf0a32f7324e5e030bff1f61a915fbd56cf78...702d446df5d9f0e4b84dff23a20b7f655fa71378) from v0.9.1 through `702d446df5d9f0e4b84dff23a20b7f655fa71378`. The Rattler and AnTT inputs are in [de7fbb8](https://github.com/glebvmx/arp/commit/de7fbb8e204c9bdd4ba08ca49137b237c6846c60). The reviewer checked admission, time, proof scope, oracle independence, transcript validation, transfer of worker frames between peers and packaging controls. The reviewer read Git sources and did not execute the tests. This is an independent code review within the project, with no external laboratory or security certification.
 
 The reviewer found no blocking defect in the v1 transition. The review identified a gap in the evidence for P55. Changing the signal on envelope rejection leaves the admitted path intact. That change cannot test the claimed link to the Ethernet transition. The [updated controls](ci/stand/negative.sh) address the following points.
 
@@ -18,7 +18,7 @@ The reviewer found no blocking defect in the v1 transition. The review identifie
 
 The Go oracle uses a separate map and Go packet operations. It shares its own lower-level `Step` with the other Go profiles. The tests supplement generated frames with independent fixed byte vectors and an isolated Linux capture. Each worker event reports the clock, action, frame bytes and all cache rows. The comparison rejects duplicates, wrong fields, missing data, trailing data or an unsuccessful process exit. Cache order is immaterial in the Go comparison. The wire response does not repeat trusted rows, strict mode, capacity or TTL in this mode.
 
-A second review of [the candidate](https://github.com/glebvmx/rattler-arp/commit/36c962b67d9626b889377ba84b0c83643f8168b3) covered all 32 changed files, including the corrected controls. The reviewer found no blocking implementation defect and requested traceable measurements and an explicit archive comparison. The [response rule](CONFORMANCE.md#requirement-matrix) now separates envelope validation from permission to reply. The [release procedure](ci/README.md#archive-comparison) compares source bytes and every replay record.
+A second review of [the candidate](https://github.com/glebvmx/arp/commit/36c962b67d9626b889377ba84b0c83643f8168b3) covered all 32 changed files, including the corrected controls. The reviewer found no blocking implementation defect and requested traceable measurements and an explicit archive comparison. The [response rule](CONFORMANCE.md#requirement-matrix) now separates envelope validation from permission to reply. The [release procedure](ci/README.md#archive-comparison) compares source bytes and every replay record.
 
 ## Executable verification
 
@@ -43,14 +43,14 @@ The table identifies inputs by their matching Git files. The initial runs used a
 
 | Inputs | Retained log or manifest | SHA-256 |
 | --- | --- | --- |
-| [Library and proofs](https://github.com/glebvmx/rattler-arp/tree/de7fbb8e204c9bdd4ba08ca49137b237c6846c60) | `library` | `ce9a6db779e52bf9d87019d4eaafcf12eedb16e0a5f210dd800284aecc9f33ff` |
-| [Worker and proofs](https://github.com/glebvmx/rattler-arp/tree/de7fbb8e204c9bdd4ba08ca49137b237c6846c60/wire) | `full` | `68cc92cde5f392837de42f67c43f7c2d01d6319ce0b4c59b13a5a4f49e12b604` |
-| [False theorem experiment](https://github.com/glebvmx/rattler-arp/blob/de7fbb8e204c9bdd4ba08ca49137b237c6846c60/proofs/Cache.antt#L336) with upper bound changed from 6 to 7 | `bad-rx` | `31cda868381c9ad8d1b1c3f277b0372e364e9fcab339ccfeebe983af77257a94` |
-| [Selected controls](https://github.com/glebvmx/rattler-arp/blob/36c962b67d9626b889377ba84b0c83643f8168b3/ci/stand/negative.sh) | Output of `sha256sum controls2/P{06,53,54,55}.log` | `891526d091ef1ce81e356cb4e4348f6bcaaa4f86bf99b7e1f4985518b055565f` |
-| [Go suite and worker replay](https://github.com/glebvmx/rattler-arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/simulator) | `dev-tests` | `eb1ef49e5c7eb70c441b50bb63fed73f99cf2e2d08faf42d2ed06522bf44c585` |
-| [Diagnostic command](https://github.com/glebvmx/rattler-arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/cmd/arp-sim) | `ipv4.log` | `b0c718022cdc00b30338ffad5e4f3550e4717cd1a5dab5b4a9aedb5118b85932` |
-| [Go fuzz target](https://github.com/glebvmx/rattler-arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/oracle) | `FuzzIPv4Step` | `2d4aba4dd112a629dbcf2cc99f7f03b84a023e83384f7a7d4acb475b397a06c1` |
-| [Worker fuzz target](https://github.com/glebvmx/rattler-arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/simulator) | `FuzzIPv4Worker` | `2276aa8eeb4e89b4cfd0ed0451178769ef0b04d53d5e3d87769805384ba439ed` |
+| [Library and proofs](https://github.com/glebvmx/arp/tree/de7fbb8e204c9bdd4ba08ca49137b237c6846c60) | `library` | `ce9a6db779e52bf9d87019d4eaafcf12eedb16e0a5f210dd800284aecc9f33ff` |
+| [Worker and proofs](https://github.com/glebvmx/arp/tree/de7fbb8e204c9bdd4ba08ca49137b237c6846c60/wire) | `full` | `68cc92cde5f392837de42f67c43f7c2d01d6319ce0b4c59b13a5a4f49e12b604` |
+| [False theorem experiment](https://github.com/glebvmx/arp/blob/de7fbb8e204c9bdd4ba08ca49137b237c6846c60/proofs/Cache.antt#L336) with upper bound changed from 6 to 7 | `bad-rx` | `31cda868381c9ad8d1b1c3f277b0372e364e9fcab339ccfeebe983af77257a94` |
+| [Selected controls](https://github.com/glebvmx/arp/blob/36c962b67d9626b889377ba84b0c83643f8168b3/ci/stand/negative.sh) | Output of `sha256sum controls2/P{06,53,54,55}.log` | `891526d091ef1ce81e356cb4e4348f6bcaaa4f86bf99b7e1f4985518b055565f` |
+| [Go suite and worker replay](https://github.com/glebvmx/arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/simulator) | `dev-tests` | `eb1ef49e5c7eb70c441b50bb63fed73f99cf2e2d08faf42d2ed06522bf44c585` |
+| [Diagnostic command](https://github.com/glebvmx/arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/cmd/arp-sim) | `ipv4.log` | `b0c718022cdc00b30338ffad5e4f3550e4717cd1a5dab5b4a9aedb5118b85932` |
+| [Go fuzz target](https://github.com/glebvmx/arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/oracle) | `FuzzIPv4Step` | `2d4aba4dd112a629dbcf2cc99f7f03b84a023e83384f7a7d4acb475b397a06c1` |
+| [Worker fuzz target](https://github.com/glebvmx/arp/tree/702d446df5d9f0e4b84dff23a20b7f655fa71378/simulator) | `FuzzIPv4Worker` | `2276aa8eeb4e89b4cfd0ed0451178769ef0b04d53d5e3d87769805384ba439ed` |
 
 ### Reproduction and release checks
 
@@ -62,6 +62,6 @@ The table identifies inputs by their matching Git files. The initial runs used a
 
 Follow the [stand procedure](ci/README.md) with the retained outputs. The [stand check](ci/stand/check.sh) binds the receipt to one Git commit and the manifest digest. The v1.0.0 release gates required all 55 negative controls, the worker suite, isolated Linux tests and 124 replay records across all profiles. The 19 new records supplement the 105 from v0.9.1. Compare those records byte for byte across candidate, merge and source archive.
 
-[PR candidate 36c962b](https://github.com/glebvmx/rattler-arp/commit/36c962b67d9626b889377ba84b0c83643f8168b3) passed [CI](https://github.com/glebvmx/rattler-arp/actions/runs/52844191551) and its stand check on 2026-12-30 UTC. All 55 mutations failed at the expected obligations. The 105 earlier records matched v0.9.1 byte for byte. The [combined digest](ci/README.md#archive-comparison) for the 124 records and three CLI outputs was `136ecc716f7ff0b7ab4a8042badb773ddb798898fe934cca9e4def1f8c2fafe8`.
+[PR candidate 36c962b](https://github.com/glebvmx/arp/commit/36c962b67d9626b889377ba84b0c83643f8168b3) passed [CI](https://github.com/glebvmx/arp/actions/runs/52844191551) and its stand check on 2026-12-30 UTC. All 55 mutations failed at the expected obligations. The 105 earlier records matched v0.9.1 byte for byte. The [combined digest](ci/README.md#archive-comparison) for the 124 records and three CLI outputs was `136ecc716f7ff0b7ab4a8042badb773ddb798898fe934cca9e4def1f8c2fafe8`.
 
-The review and implementation measurements above precede the final PR commit. Consult the [CI history](https://github.com/glebvmx/rattler-arp/actions) and [release record](https://github.com/glebvmx/rattler-arp/releases) for the reviewed head, merge, checks and source archive digest. A successful replay demonstrates agreement for those inputs only. ARP provides no authentication, and this report makes no claim of live HOP compatibility.
+The review and implementation measurements above precede the final PR commit. Consult the [CI history](https://github.com/glebvmx/arp/actions) and [release record](https://github.com/glebvmx/arp/releases) for the reviewed head, merge, checks and source archive digest. A successful replay demonstrates agreement for those inputs only. ARP provides no authentication, and this report makes no claim of live HOP compatibility.
