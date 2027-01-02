@@ -4,7 +4,7 @@
 
 ## Current baseline
 
-The v1.4.0 tree contains the [host package](HOST.md), the [standards audit](CONFORMANCE.md), [endpoint profile](API.md#optional-endpoint-and-profile-admission), [differential replay](DIFFERENTIAL.md), the [live receiver](LIVE.md), the [local Core SDK](SDK.md), the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/rattler-arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/rattler-arp/releases) for publication state.
+The v1.4.0 tree contains the [host package](HOST.md), the [standards audit](CONFORMANCE.md), [endpoint profile](API.md#optional-endpoint-and-profile-admission), [differential replay](DIFFERENTIAL.md), the [live receiver](LIVE.md), the [local Core SDK](SDK.md), the Rattler library, AnTT model and proofs, binary replay worker, Go oracle, simulator and paired measurement driver. The first [documentation PR](https://github.com/glebvmx/arp/pull/1) recorded the plan. See [GitHub releases](https://github.com/glebvmx/arp/releases) for publication state.
 
 Check all 148 [stand records](ci/README.md), including five [runtime exchanges](host/runtime_test.go) and the 143 prior records. Keep both Go entry points paired with the pinned worker. Next, replace history replay in the bounded Linux harness with incremental I/O and verify the [v1.5.0 criteria](ROADMAP.md#integration-roadmap-through-v200). Keep the two IEEE rows open pending authorized clause review.
 
@@ -21,12 +21,12 @@ Read the [v1 public API](API.md), [requirement matrix](CONFORMANCE.md) and [inde
 - Keep [proxy decisions](DESIGN.md#proxy-arp) separate from local replies. Source route eligibility and exact permissions from trusted configuration. Verify the proxy denial and recovery traces on both tagged and untagged ingress.
 - Pair each [inspector](DESIGN.md#dynamic-arp-inspection) with its own cache for a single VRF, interface lifetime and VLAN. Keep the version and budget across failed updates. A newer invalid snapshot revokes the previous leases. Replay all five inspection exchanges before changing the adapter.
 - Keep the [bounded Linux adapter](DESIGN.md#linux-sessions) in isolated namespaces. Retire its sockets and cache on link and IPv4 changes or loss of Netlink evidence. Test reused interface indices and restart on both VLAN paths.
-- Preserve the [accepted offline contract and fixture](ROADMAP.md#offline-acceptance) by digest. Track any [Rattler NOS evaluation](ROADMAP.md#optional-consumer-evaluation) separately from standalone releases.
+- Preserve the [accepted offline contract and fixture](ROADMAP.md#offline-acceptance) by digest. Track any [Qedran NOS evaluation](ROADMAP.md#optional-consumer-evaluation) separately from standalone releases.
 
 ## Pinned references
 
 | Reference | Role |
 | --- | --- |
-| [Rattler 625e6aa](https://github.com/glebvmx/rattler/tree/625e6aad8840fc38b11b022cb30f152ca87b94c8) | Compiler, AnTT, language guide and control A pins |
-| [rattle-acl-engine d849e5d](https://github.com/glebvmx/rattle-acl-engine/tree/d849e5dac28306a9665951694602e60fd195db6e) | Representation contracts, loop invariants, negative controls and Go integration |
+| [Rattler 625e6aa](https://github.com/glebvmx/qedran/tree/625e6aad8840fc38b11b022cb30f152ca87b94c8) | Compiler, AnTT, language guide and control A pins |
+| [rattle-acl-engine d849e5d](https://github.com/glebvmx/acl-engine/tree/d849e5dac28306a9665951694602e60fd195db6e) | Representation contracts, loop invariants, negative controls and Go integration |
 | [rattle-rnd c7f364c](https://github.com/glebvmx/rattle-rnd/tree/c7f364cad6d2a035d8598826878709864da002af) | Stand verification, commit-specific evidence and source packaging |

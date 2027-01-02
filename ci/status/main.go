@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	stand   = "rattler-arp/stand"
+	stand   = "arp/stand"
 	version = "v1.4.0"
 )
 
@@ -42,7 +42,7 @@ func (a attribution) owner(c creator) bool {
 }
 
 func repositoryURL(name, id string) (string, error) {
-	if id != "1518105020" || (name != "glebvmx/rattler-arp" && name != "glebvmx/arp") {
+	if id != "1518105020" || name != "glebvmx/arp" {
 		return "", errors.New("unexpected ARP repository")
 	}
 	return "https://api.github.com/repos/" + name, nil

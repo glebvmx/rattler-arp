@@ -27,7 +27,7 @@ permissions:
 env:
   CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   GOTOOLCHAIN: local
-  READER_SHA256: 0615fe22d2b3d365c1b0fd24c16dd86f46eec60a66b07bb5d5da65f17cd2039f
+  READER_SHA256: b6b2fe7346b00b0db87240f9cfa12b3566492e144029f77573352fd1f8bf91fc
 
 jobs:
   checks:
@@ -35,7 +35,7 @@ jobs:
     steps:
       - name: Require the project and an eligible branch
         if: >-
-          (github.repository != 'glebvmx/rattler-arp' && github.repository != 'glebvmx/arp') ||
+          github.repository != 'glebvmx/arp' ||
           github.repository_id != '1518105020' ||
           (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
         run: exit 1

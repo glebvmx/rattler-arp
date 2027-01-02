@@ -1,8 +1,8 @@
 # Standalone Ethernet/IPv4 ARP roadmap through v2.0.0
 
-[Overview](README.md) · [Current runtime](HOST.md#unified-runtime) · [Release criteria](#evidence-required-at-each-milestone) · [Published versions](https://github.com/glebvmx/rattler-arp/releases)
+[Overview](README.md) · [Current runtime](HOST.md#unified-runtime) · [Release criteria](#evidence-required-at-each-milestone) · [Published versions](https://github.com/glebvmx/arp/releases)
 
-The v2.0.0 target is an independently deployable ARP engine. It must carry a packet from a cold miss through delivery or a bounded failure, survive address and link changes, and recover under a single writer. All release criteria belong to this repository. Rattler NOS or another consumer can evaluate a released interface separately. No external NOS producer, deployment or acceptance is on the critical path.
+The v2.0.0 target is an independently deployable ARP engine. It must carry a packet from a cold miss through delivery or a bounded failure, survive address and link changes, and recover under a single writer. All release criteria belong to this repository. Qedran NOS or another consumer can evaluate a released interface separately. No external NOS producer, deployment or acceptance is on the critical path.
 
 ## Status and priorities
 
@@ -16,7 +16,7 @@ See the [milestones and exit criteria](#integration-roadmap-through-v200) for re
 
 ### v0.1.0 — Payload, cache and policy
 
-- Implement a pure Rattler transition and an exact 28-byte Ethernet/IPv4 codec for Request, Reply and Gratuitous ARP. Supply interface and VLAN outside the payload.
+- Implement a pure Qedran transition and an exact 28-byte Ethernet/IPv4 codec for Request, Reply and Gratuitous ARP. Supply interface and VLAN outside the payload.
 - Support dynamic TTL, static entries, segment isolation, conflict reporting and an optional strict allowlist that denies unknown and mismatched bindings.
 - Deliver an independent Go oracle, deterministic replay, malformed and boundary vectors, differential fuzzing and paired measurements.
 - Close [P01–P09](PROOFS.md#obligations) on the implementation. Require independent review, green CI, a verified source archive and a release digest.
@@ -57,7 +57,7 @@ The unpublished v0.9.0 candidate omitted scoped policy fields and allowed unknow
 
 ### Offline acceptance
 
-On 2026-12-30 the owner accepted the [version 1 contract](https://github.com/glebvmx/rattler-arp/blob/733605175bced572a04a401945d13a76aab869be/CORE.md) and the [sanitized LAN trace](simulator/core-linux.json) for the offline milestone. The decision closes the question left open in the contract document. The v0.9.1 files retain those exact bytes.
+On 2026-12-30 the owner accepted the [version 1 contract](https://github.com/glebvmx/arp/blob/733605175bced572a04a401945d13a76aab869be/CORE.md) and the [sanitized LAN trace](simulator/core-linux.json) for the offline milestone. The decision closes the question left open in the contract document. The v0.9.1 files retain those exact bytes.
 
 | File | SHA-256 |
 | --- | --- |
@@ -92,7 +92,7 @@ Linux supplied the reference frames on an isolated test network. The Core source
 
 ## Optional consumer evaluation
 
-The planned [Rattler NOS adapter](DESIGN.md#planned-rattler-nos-adapter) has a separate acceptance path. Start with an independent reference for the same events. A separately authorized read-only producer can then feed the [receiver](LIVE.md) in an isolated guest. Require zero sends or neighbor writes from the observer and account for every difference. The existing owner keeps control until a separate review of compatibility, exclusive ownership and rollback. No external compatibility claim follows from the Linux tests or historical offline acceptance.
+The planned [Qedran NOS adapter](DESIGN.md#planned-qedran-nos-adapter) has a separate acceptance path. Start with an independent reference for the same events. A separately authorized read-only producer can then feed the [receiver](LIVE.md) in an isolated guest. Require zero sends or neighbor writes from the observer and account for every difference. The existing owner keeps control until a separate review of compatibility, exclusive ownership and rollback. No external compatibility claim follows from the Linux tests or historical offline acceptance.
 
 ## Evidence required at each milestone
 

@@ -5,10 +5,11 @@
 require the project documents, clean Go formatting, `go vet ./...` and
 `go test -count=1 ./...` with Go 1.27.5.
 
-During the rename, the workflow and its status reader accept only
-`glebvmx/rattler-arp` and `glebvmx/arp` with repository ID `1518105020`.
-The reader uses the event repository directly and refuses redirects.
-Keep the existing status context and published archive names unchanged.
+The workflow and its status reader accept only `glebvmx/arp` with
+repository ID `1518105020`. The reader refuses redirects. Historical
+statuses remain under their original context. New candidates require
+a fresh attestation in the context below. Keep the published archive
+names unchanged.
 
 Before merging, verify that the reviewed head includes the current `main`.
 If the base has advanced, update the branch and repeat review and checks on
@@ -23,7 +24,7 @@ manifest used for the run. Set `EXPECTED_SHA` to the reviewed commit. Retain
 `inspection.jsonl`, `indexed.jsonl`, `core.jsonl`, `shadow.json`, `linux.log`, `linux.jsonl`, `core-linux.jsonl`, `shadow-linux.json`, `ipv4.jsonl`, `sdk.jsonl`, `live.jsonl`, `live-linux.jsonl`, `differential.jsonl`, `differential.log`, `live.log`, `ipv4.log` and the `verified` receipt alongside
 `tests.log`. After a passing run, the owner records a successful commit
 status through the approved direct-user channel. Use
-context `rattler-arp/stand` and description
+context `arp/stand` and description
 `proofs=<digest>`, where the digest is the lowercase SHA-256 of the manifest
 bytes at that commit. From a clean checkout, compute the description with
 
